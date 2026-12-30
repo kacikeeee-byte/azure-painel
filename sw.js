@@ -1,10 +1,69 @@
-// Azure Painel OBD2: funcionamento sem internet depois da primeira abertura
-const CACHE='azure-v11111111111111119130';
-const BASE=['./', './index.html', './manifest.webmanifest', './icone-192.png', './icone-512.png', './skins/caveira-m.webp', './skins/caveira-r.webp', './skins/caveira-v.webp', './skins/dragao-m.webp', './skins/dragao-r.webp', './skins/dragao-v.webp', './skins/galaxia-m.webp', './skins/galaxia-r.webp', './skins/galaxia-v.webp', './skins/gatinho-m.webp', './skins/gatinho-r.webp', './skins/gatinho-v.webp', './skins/koi-m.webp', './skins/koi-m1.webp', './skins/koi-m2.webp', './skins/koi-m3.webp', './skins/koi-m4.webp', './skins/koi-m5.webp', './skins/koi-m6.webp', './skins/koi-r.webp', './skins/koi-v.webp', './skins/lobo-m.webp', './skins/lobo-m1.webp', './skins/lobo-m2.webp', './skins/lobo-m3.webp', './skins/lobo-m4.webp', './skins/lobo-m5.webp', './skins/lobo-m6.webp', './skins/lobo-r.webp', './skins/lobo-v.webp', './skins/nitro-m.webp', './skins/nitro-r.webp', './skins/nitro-v.webp', './skins/oni-m.webp', './skins/oni-m1.webp', './skins/oni-m2.webp', './skins/oni-m3.webp', './skins/oni-m4.webp', './skins/oni-m5.webp', './skins/oni-m6.webp', './skins/oni-r.webp', './skins/oni-v.webp', './skins/policia-m.webp', './skins/policia-r.webp', './skins/policia-v.webp', './skins/raposa-m.webp', './skins/raposa-r.webp', './skins/raposa-v.webp', './skins/sakura-m.webp', './skins/sakura-m1.webp', './skins/sakura-m2.webp', './skins/sakura-m3.webp', './skins/sakura-m4.webp', './skins/sakura-m5.webp', './skins/sakura-m6.webp', './skins/sakura-r.webp', './skins/sakura-v.webp', './skins/tigre-m.webp', './skins/tigre-r.webp', './skins/tigre-v.webp', './skins/toquio-m.webp', './skins/toquio-r.webp', './skins/toquio-v.webp', './skins/under-m.webp', './skins/under-r.webp', './skins/under-v.webp', './fontes/barlow-condensed-latin-24f826a7.woff2', './fontes/barlow-condensed-latin-ba451349.woff2', './fontes/barlow-condensed-latin-e1180918.woff2', './fontes/barlow-condensed-latin-ext-8c35f80d.woff2', './fontes/barlow-condensed-latin-ext-a4fc62d8.woff2', './fontes/barlow-condensed-latin-ext-ee77e8f6.woff2', './fontes/chakra-petch-latin-27489a49.woff2', './fontes/chakra-petch-latin-54231615.woff2', './fontes/chakra-petch-latin-56706b63.woff2', './fontes/chakra-petch-latin-ext-7180e6f8.woff2', './fontes/chakra-petch-latin-ext-94f475bd.woff2', './fontes/chakra-petch-latin-ext-a3016823.woff2', './fontes/fontes.css', './fontes/orbitron-latin-5d281085.woff2', './fontes/share-tech-mono-latin-65d3eea7.woff2'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!=='azure-mapa').map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
-self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
-  if(u.origin===location.origin){e.respondWith(fetch(r).then(res=>{const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp));return res}).catch(()=>caches.match(r).then(m=>m||caches.match('./index.html'))));return}
-  /* mapa: guarda os pedaços já vistos para o mini-mapa funcionar sem internet nos caminhos de sempre */
-  if(/basemaps\.cartocdn\.com$/.test(u.host)){e.respondWith(caches.open('azure-mapa').then(c=>c.match(r).then(m=>m||fetch(r).then(res=>{if(res.ok||res.type==='opaque'){c.put(r,res.clone());c.keys().then(ks=>{if(ks.length>2500)ks.slice(0,300).forEach(k=>c.delete(k))})}return res}))));return}
-  if(/fonts\.(googleapis|gstatic)\.com$/.test(u.host)){e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp));return res})))}});
+/* Funciona sem internet. Os arquivos do app vêm do aparelho na hora; a versão nova baixa por trás e entra quando a pessoa aceita. */
+const VERSAO = '19289cf6',
+  APP = 'azure-app-' + VERSAO,
+  ARTE = 'azure-arte-1',
+  MAPA = 'azure-mapa-2';
+const BASE = ["./index.html","./app.js?v=19289cf6","./app.css?v=19289cf6","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./fontes/b612-latin-400-normal.woff2","./fontes/b612-latin-700-normal.woff2"];
+self.addEventListener('install', e =>
+  e.waitUntil(caches.open(APP).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' }))))),
+);
+self.addEventListener('message', e => {
+  if (e.data === 'assume') self.skipWaiting();
+  if (e.data === 'versao') e.ports[0].postMessage(VERSAO);
+});
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then(ks => Promise.all(ks.filter(k => ![APP, ARTE, MAPA].includes(k)).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
+const guardado = async (nome, r, max) => {
+  const c = await caches.open(nome),
+    m = await c.match(r);
+  if (m) return m;
+  const x = await fetch(r);
+  if (x.ok || x.type === 'opaque') {
+    c.put(r, x.clone());
+    if (max)
+      c.keys().then(ks => {
+        if (ks.length > max) ks.slice(0, 300).forEach(k => c.delete(k));
+      });
+  }
+  return x;
+};
+self.addEventListener('fetch', e => {
+  const r = e.request,
+    u = new URL(r.url);
+  if (r.method !== 'GET') return;
+  if (u.hostname === 'tile.openstreetmap.org') {
+    e.respondWith(guardado(MAPA, r, 2500));
+    return;
+  }
+  if (u.origin !== location.origin) return;
+  const raiz = new URL('./', self.registration.scope).pathname;
+  if (!u.pathname.startsWith(raiz)) return;
+  const p = u.pathname.slice(raiz.length);
+  if (p.startsWith('classico')) {
+    e.respondWith(
+      fetch(r)
+        .then(x => {
+          if (x.ok) caches.open(ARTE).then(c => c.put(r, x.clone()));
+          return x.clone();
+        })
+        .catch(() => caches.match(r)),
+    );
+    return;
+  }
+  if (p.startsWith('skins/')) {
+    e.respondWith(guardado(ARTE, r));
+    return;
+  }
+  e.respondWith(
+    caches
+      .open(APP)
+      .then(c => c.match(p === '' ? './index.html' : r, { ignoreSearch: p === '' || p === 'index.html' }))
+      .then(m => m || fetch(r)),
+  );
+});
