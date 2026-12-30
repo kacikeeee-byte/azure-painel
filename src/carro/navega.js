@@ -7,6 +7,7 @@ import { distancia, falado } from '../nucleo/util.js';
 import { gps, quer, larga, gpsVivo } from './gps.js';
 
 export const nav = {
+  falhas: 0,
   rota: null,
   passos: null,
   i: 0,
@@ -88,6 +89,7 @@ export async function traca(destino) {
       rota: R.geometry.coordinates.map(c => [c[1], c[0]]),
       passos: R.legs[0].steps,
       i: 1,
+      falhas: 0,
       dito: {},
       dist: R.distance,
       tempo: R.duration,
@@ -96,6 +98,7 @@ export async function traca(destino) {
     emite('rota');
     return '';
   } catch (e) {
+    nav.falhas = Math.min(5, nav.falhas + 1);
     return 'Não consegui traçar a rota. Confira a internet.';
   }
 }
@@ -119,8 +122,8 @@ ouve('segundo', () => {
   const p = gps.pos;
   let m = 1e9;
   for (let i = 1; i < nav.rota.length; i++) m = Math.min(m, ateLinha(p, nav.rota[i - 1], nav.rota[i]));
-  if (m > 70 && Date.now() - nav.t > 15000) {
-    fala('Recalculando');
+  if (m > 70 && Date.now() - nav.t > 15000 * (1 + nav.falhas * 3)) {
+    if (!nav.falhas) fala('Recalculando');
     traca();
     return;
   }

@@ -210,6 +210,24 @@ test('rodízio intercala as sondas sem abandonar rotação e velocidade', () => 
   r.intercala(null, null);
   assert.ok(!Array.from({ length: 20 }, () => r.proxima(sup)).includes('14'));
 });
+test('água: aparece logo ao conectar e nunca fica mais de 5 s sem leitura, nem com medição armada', () => {
+  const r = new Rodizio(),
+    sup = new Set(['0C', '0D', '05', '10', '11', '14', '15']);
+  const roda = (n, t0) => Array.from({ length: n }, (_, i) => [t0 + i * 105, r.proxima(sup, t0 + i * 105)]);
+  assert.ok(
+    roda(12, 0).some(x => x[1] === '05'),
+    'primeira leitura em pouco mais de 1 s',
+  );
+  r.so = ['v', 'v', 'v', 'r'];
+  r.intercala(['14', '15'], () => {});
+  const L = roda(400, 1300).filter(x => x[1] === '05');
+  let ant = 1300;
+  for (const [t] of L) {
+    assert.ok(t - ant <= 5300, `${t - ant} ms sem ler a água`);
+    ant = t;
+  }
+  assert.ok(L.length >= 7);
+});
 test('pé parado ao reconectar não é corte de combustível; pé solto é', async () => {
   const E = await import('../src/nucleo/estado.js'),
     { emCorte } = await import('../src/carro/motor.js');

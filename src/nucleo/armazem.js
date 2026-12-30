@@ -39,7 +39,7 @@ const POR_CARRO = new Set([
   'abast',
   'testes',
   'guiados',
-  'usoTotal',
+  'viagemAberta',
   'ultDtc',
   'ultPront',
   'ultFreeze',
@@ -65,11 +65,13 @@ export function ler(k, d = null) {
     return d;
   }
 }
+/* depois de restaurar uma cópia, nada mais é gravado até a página recarregar */
+let trancado = false;
 export function guardar(k, v) {
-  return cru.poe(chave(k), JSON.stringify(v));
+  return trancado || cru.poe(chave(k), JSON.stringify(v));
 }
 export function apagar(k) {
-  cru.tira(chave(k));
+  if (!trancado) cru.tira(chave(k));
 }
 
 /* ---------- ajustes ---------- */
@@ -240,6 +242,7 @@ export function leBackup(txt) {
 }
 export function restaura(o) {
   let ok = true;
+  trancado = true;
   /* backup da versão antiga: apaga os ajustes novos para que sejam lidos de novo a partir dele */
   if (!('azp_aj' in o.dados) && 'azp_cfg' in o.dados) cru.tira('azp_aj');
   for (const k in o.dados) if (k.startsWith('azp_')) ok = cru.poe(k, o.dados[k]) && ok;

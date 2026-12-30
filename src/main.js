@@ -70,6 +70,8 @@ addEventListener('error', e => {
     diz('Algo falhou no app: ' + e.message + '. Mande um print no chat.', 8000);
   }
 });
+/* pede ao navegador para não apagar os dados quando faltar espaço */
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 iniciaUi();
 iniciaVoz();
 iniciaRotas();

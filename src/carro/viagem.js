@@ -1,6 +1,6 @@
 /* Viagens, tanque, abastecimentos e manutenção. A viagem começa com o motor e termina quando ele desliga. */
 import { ouve, emite } from '../nucleo/eventos.js';
-import { aj, ler, guardar } from '../nucleo/armazem.js';
+import { aj, ler, guardar, apagar } from '../nucleo/armazem.js';
 import { le, ligado, ehDemo, con } from '../nucleo/estado.js';
 import { vazao, somaKm, odometro } from './motor.js';
 import { fala } from '../nucleo/voz.js';
@@ -16,17 +16,40 @@ const nova = () => ({
   litros: 0,
   comLitros: false,
   aqu: null,
-  frio: (le('agua') ?? 99) < 50,
+  frio: null,
   uso: Array(32).fill(0),
   lt1: [0, 0],
   lt2: [0, 0],
   avisos: 0,
 });
 export let atual = null;
+/* A viagem em andamento é guardada de tempos em tempos: fechar o app ou travar o celular não a perde. */
+const RETOMA = 15 * 60000;
+let aberta = null,
+  salvou = 0;
+const guardaAberta = () => {
+  if (!atual || ehDemo()) return;
+  salvou = Date.now();
+  guardar('viagemAberta', { ...atual, salvo: salvou });
+};
+addEventListener('pagehide', guardaAberta);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') guardaAberta();
+});
 let ant = 0,
   parado = 0,
   sumiu = 0,
   mudo = 0;
+/* trocou entre carro e demonstração: uma viagem não pode ter dados dos dois, nem a da demonstração ir para o histórico */
+ouve('origem', () => {
+  if (!ehDemo()) {
+    termina();
+    return;
+  }
+  atual = null;
+  parado = sumiu = mudo = 0;
+  emite('viagem', null);
+});
 ouve('quarto', t => {
   const dt = Math.min(1, (t - (ant || t)) / 1000);
   ant = t;
@@ -49,8 +72,13 @@ ouve('quarto', t => {
   const r = le('r'),
     v = le('v') || 0;
   if (!atual) {
-    if (r > 400) atual = nova();
-    else return;
+    if (r <= 400) return;
+    /* voltou em até 15 minutos: continua a mesma viagem */
+    if (aberta && !ehDemo() && Date.now() - aberta.salvo < RETOMA) {
+      atual = aberta;
+      apagaViagem(atual.ini);
+    } else atual = nova();
+    if (!ehDemo()) aberta = null;
   }
   const a = atual,
     km = (v * dt) / 3600;
@@ -65,6 +93,8 @@ ouve('quarto', t => {
     a.litros += q * dt;
     a.comLitros = true;
   }
+  if (a.frio == null && le('agua') != null) a.frio = le('agua') < 50;
+  if (Date.now() - salvou > 10000) guardaAberta();
   if (a.aqu == null && a.frio && le('agua') >= 80) a.aqu = (Date.now() - a.ini) / 60000;
   const cg = le('carga');
   if (r > 400) a.uso[Math.min(7, Math.floor(r / 1000)) * 4 + Math.min(3, Math.floor((cg || 0) / 25))] += dt;
@@ -87,12 +117,27 @@ export function termina() {
   atual = null;
   parado = sumiu = 0;
   if (!a) return null;
-  const dur = a.tmov + a.tpar;
-  if (dur < 30 || a.dist < 0.05) {
+  if (!ehDemo()) apagar('viagemAberta');
+  const R = resume(a);
+  if (!R) {
     emite('viagem', null);
     return null;
   }
-  const R = {
+  if (ehDemo()) {
+    R.demo = 1;
+    emite('viagem', R);
+    return R;
+  }
+  guardar('viagens', [R, ...ler('viagens', [])].slice(0, 200));
+  fala(`Viagem encerrada. ${falado(R.dist)} quilômetros em ${Math.round(R.dur / 60)} minutos.`);
+  emite('viagem', R);
+  return R;
+}
+/** Resumo de uma viagem, ou null se foi curta demais para guardar. */
+function resume(a) {
+  const dur = a.tmov + a.tpar;
+  if (dur < 30 || a.dist < 0.05) return null;
+  return {
     d: a.ini,
     dur,
     tmov: a.tmov,
@@ -109,21 +154,16 @@ export function termina() {
     uso: a.uso,
     preco: aj.preco || null,
   };
-  if (ehDemo()) {
-    R.demo = 1;
-    emite('viagem', R);
-    return R;
-  }
-  guardar('viagens', [R, ...ler('viagens', [])].slice(0, 200));
-  const u = ler('usoTotal', Array(32).fill(0));
-  a.uso.forEach((x, i) => {
-    u[i] += x;
-  });
-  guardar('usoTotal', u);
-  fala(`Viagem encerrada. ${falado(R.dist)} quilômetros em ${Math.round(dur / 60)} minutos.`);
-  emite('viagem', R);
-  return R;
 }
+/* ao abrir o app: fecha a viagem que ficou aberta quando ele foi encerrado */
+(() => {
+  const a = ler('viagemAberta');
+  if (!a) return;
+  apagar('viagemAberta');
+  const R = resume(a);
+  if (R && !ler('viagens', []).some(v => v.d === R.d)) guardar('viagens', [R, ...ler('viagens', [])].slice(0, 200));
+  aberta = a;
+})();
 export const resumoAtual = () =>
   atual
     ? {

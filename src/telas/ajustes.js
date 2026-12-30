@@ -461,7 +461,7 @@ let lido = null;
 tela('ajustes/dados', {
   titulo: 'Dados',
   html: () =>
-    `<p class="ds">Tudo fica só neste aparelho. Se o navegador for apagado, os dados vão junto: guarde uma cópia de vez em quando.</p><div class="bts" style="margin-top:0">${botao('Salvar cópia', 'fazBackup', { tipo: 'pri', i: 'envia' })}${botao('Restaurar cópia', 'abreBackup')}</div><input type="file" id="bkA" accept=".json,application/json,text/plain" hidden>${ler('ultBackup') ? `<p class="ds" style="margin-top:14px">Última cópia: ${quando(ler('ultBackup'))}.</p>` : ''}${secao('', lista([linha({ t: 'Colar uma cópia', d: 'Quando o arquivo não abre no celular', ac: 'colaBackup' }), linha({ t: 'Exportar viagens em planilha', ac: 'csvViagens' }), linha({ t: 'Zerar menor e maior das leituras', ac: 'zeraPicosAj' })]))}`,
+    `<p class="ds">Tudo fica só neste aparelho. Se o navegador for apagado, os dados vão junto: guarde uma cópia de vez em quando. As gravações não entram na cópia; envie cada uma em planilha.</p><div class="bts" style="margin-top:0">${botao('Salvar cópia', 'fazBackup', { tipo: 'pri', i: 'envia' })}${botao('Restaurar cópia', 'abreBackup')}</div><input type="file" id="bkA" accept=".json,application/json,text/plain" hidden>${ler('ultBackup') ? `<p class="ds" style="margin-top:14px">Última cópia: ${quando(ler('ultBackup'))}.</p>` : ''}${secao('', lista([linha({ t: 'Colar uma cópia', d: 'Quando o arquivo não abre no celular', ac: 'colaBackup' }), linha({ t: 'Exportar viagens em planilha', ac: 'csvViagens' }), linha({ t: 'Zerar menor e maior das leituras', ac: 'zeraPicosAj' })]))}`,
   depois: () => {
     const i = $('#bkA');
     i.onchange = async () => {

@@ -316,6 +316,268 @@ teste('avisa água quente uma vez e mostra a luz', async () => {
   return p;
 });
 
+/* ---------- achados da segunda revisão ---------- */
+teste('medição armada não cala o aviso de água quente e some ao sair da tela', async () => {
+  const p = await conecta();
+  await ligado(p);
+  await vai(p, 'desempenho/medir/0100');
+  await p.click('[data-ac=armaMed]');
+  await p.evaluate(() => {
+    V.agua = 118;
+  });
+  await espera(p, () => __azure.avisos.some(a => /118/.test(a.titulo)), 15000);
+  await vai(p, 'painel');
+  await espera(p, () => __azure.le('carga') != null && __azure.le('adm') != null, 9000);
+  return p;
+});
+teste('viagem sobrevive ao app fechado e continua ao voltar', async () => {
+  const p = await conecta();
+  const L = () => p.evaluate(() => JSON.parse(localStorage.getItem('azp_viagens') || '[]'));
+  await ligado(p);
+  await p.evaluate(() => {
+    V.v = 90;
+    V.r = 2400;
+    V.acel = 30;
+  });
+  await p.waitForTimeout(34000);
+  await p.reload();
+  await p.waitForSelector('#abas button');
+  let v = await L();
+  assert.equal(v.length, 1);
+  const d1 = v[0].dist,
+    ini = v[0].d;
+  assert.ok(d1 > 0.6, 'distância ' + d1);
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await p.evaluate(() => {
+    V.v = 90;
+    V.r = 2400;
+    V.acel = 30;
+  });
+  await p.waitForTimeout(12000);
+  await p.evaluate(() => {
+    V.v = 0;
+    V.r = 0;
+  });
+  await p.waitForTimeout(11000);
+  v = await L();
+  assert.equal(v.length, 1, 'não pode virar duas viagens');
+  assert.equal(v[0].d, ini);
+  assert.ok(v[0].dist > d1 + 0.15, `${d1} e depois ${v[0].dist}`);
+  return p;
+});
+teste('aquecimento é medido mesmo conectando com o motor já ligado', async () => {
+  const p = await conecta();
+  await p.evaluate(() => {
+    V.agua = 20;
+  });
+  await ligado(p);
+  await p.evaluate(() => {
+    V.v = 60;
+    V.r = 2000;
+    V.acel = 25;
+    let a = 20;
+    setInterval(() => {
+      a = Math.min(90, a + 0.6);
+      V.agua = a;
+    }, 200);
+  });
+  await p.waitForTimeout(36000);
+  await p.evaluate(() => {
+    V.v = 0;
+    V.r = 0;
+  });
+  await espera(p, () => JSON.parse(localStorage.getItem('azp_viagens') || '[]').length === 1);
+  const v = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_viagens'))[0]);
+  assert.equal(v.frio, true);
+  assert.ok(v.aqu > 0.2 && v.aqu < 0.7, 'minutos ' + v.aqu);
+  return p;
+});
+teste('demonstração não deixa rastro nas leituras do carro', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  await vai(p, 'ajustes/sobre');
+  await p.click('[data-ac=vaiDemo]');
+  await espera(p, () => __azure.con.fonte === 'demo' && __azure.le('r') > 3000, 30000);
+  await vai(p, 'ajustes/conexao');
+  await p.click('[data-ac=desliga]');
+  await p.click('#cxB [data-ac=vaiConectar]');
+  await ligado(p);
+  await p.waitForTimeout(1500);
+  await vai(p, 'diagnostico/leituras');
+  await p.click('.lei[data-k=r]');
+  await p.waitForTimeout(300);
+  assert.equal(await p.textContent('#dtMax'), '750 rpm');
+  return p;
+});
+teste('ignição desligada: a tela pede a ignição e não derruba o Vgate', async () => {
+  const p = await conecta({ b: 1, ign: false });
+  await espera(p, () => __azure.con.estado === 'semcarro', 60000);
+  for (const r of ['diagnostico/codigos', 'diagnostico/teste/ck', 'desempenho/medir/0100', 'desempenho/dino']) {
+    await vai(p, r);
+    assert.match(await p.innerText('.pagina'), /Ligue a ignição/, r);
+    assert.equal(await p.$('.pagina [data-ac=vaiConectar]'), null, r);
+  }
+  await vai(p, 'diagnostico/codigos');
+  await p.evaluate(() => {
+    V.S.ign = true;
+    V.r = 750;
+  });
+  await p.waitForSelector('[data-ac=leCod]', { timeout: 20000 });
+  return p;
+});
+teste('adaptador reinicia sem o Bluetooth cair e as leituras voltam certas', async () => {
+  const p = await conecta();
+  await ligado(p);
+  await espera(p, () => __azure.le('r') === 750);
+  await p.evaluate(() => {
+    V.reinicia();
+    V.r = 1800;
+    V.v = 40;
+  });
+  await espera(p, () => __azure.le('r') === 1800 && __azure.le('v') === 40 && __azure.le('agua') === 88, 30000);
+  assert.equal(await p.evaluate(() => __azure.con.estado), 'on');
+  return p;
+});
+teste('na velocidade real do Vgate nenhuma leitura some do painel', async () => {
+  const p = await conecta({ b: 1 }, { pagina: 'digital' });
+  await p.evaluate(() => {
+    V.lento = 95;
+  });
+  await ligado(p);
+  await p.evaluate(() => {
+    V.v = 90;
+    V.r = 2400;
+    V.acel = 30;
+    window.F = {};
+    setInterval(() => {
+      if (performance.now() < 16000) return;
+      for (const k of [
+        'r',
+        'v',
+        'agua',
+        'bat',
+        'adm',
+        'carga',
+        'acel',
+        'avanco',
+        'maf',
+        'cons',
+        'stft1',
+        'ltft1',
+        'stft2',
+        'ltft2',
+      ])
+        if (__azure.le(k) == null) window.F[k] = (window.F[k] || 0) + 1;
+    }, 100);
+  });
+  await p.waitForTimeout(48000);
+  assert.deepEqual(await p.evaluate(() => window.F), {});
+  return p;
+});
+
+teste('demonstração: viagem não vai para o histórico e os avisos do carro voltam', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  await p.evaluate(() => {
+    V.agua = 118;
+  });
+  await espera(p, () => __azure.avisos.length === 1, 15000);
+  await vai(p, 'ajustes/sobre');
+  await p.click('[data-ac=vaiDemo]');
+  await espera(p, () => __azure.con.fonte === 'demo' && __azure.con.estado === 'on');
+  assert.equal(await p.evaluate(() => __azure.avisos.length), 0, 'a demonstração começa sem os avisos do carro');
+  await p.waitForTimeout(45000);
+  await vai(p, 'ajustes/conexao');
+  await p.click('[data-ac=desliga]');
+  await p.waitForTimeout(23000);
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('azp_viagens') || '[]')), []);
+  assert.deepEqual(await p.evaluate(() => __azure.avisos.map(a => a.titulo)), ['Água a 118 °C']);
+  return p;
+});
+teste('cópia restaurada não é sobrescrita pelo que está rodando', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  await p.evaluate(() => {
+    V.v = 90;
+    V.r = 2400;
+    V.acel = 30;
+  });
+  await p.waitForTimeout(3000);
+  await vai(p, 'ajustes/dados');
+  const antes = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_aj')));
+  const copia = {
+    app: 'Azure Painel OBD2',
+    v: 2,
+    d: new Date().toISOString(),
+    dados: { azp_aj: JSON.stringify({ ...antes, tanque: 51, odo: 123456, kmApp: 0 }), azp_viagens: '[]' },
+  };
+  await p.setInputFiles('#bkA', {
+    name: 'copia.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(copia)),
+  });
+  const nav1 = p.waitForNavigation();
+  await p.click('[data-ac=confirmaSim]');
+  await nav1;
+  await p.waitForSelector('#abas button');
+  const depois = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_aj')));
+  assert.equal(depois.tanque, 51);
+  assert.equal(depois.odo, 123456);
+  assert.equal(depois.kmApp, 0);
+  return p;
+});
+teste('coleta pelo cabo não cala o aviso de água quente', async () => {
+  const p = await abre({ antes: com(cabo) });
+  await p.click('[data-ac=cabo]');
+  await ligado(p);
+  await vai(p, 'diagnostico/cabo');
+  await p.click('[data-ac=coleta]');
+  await p.waitForTimeout(6000);
+  await p.evaluate(() => {
+    K.agua = 222;
+  });
+  await espera(p, () => __azure.avisos.some(a => /118|119/.test(a.titulo)), 9000);
+  return p;
+});
+
+teste('a conexão cai com a tela de medição aberta: o botão de medir some', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  for (const [r, b] of [
+    ['desempenho/medir/0100', 'armaMed'],
+    ['desempenho/dino', 'armaDino'],
+  ]) {
+    await vai(p, r);
+    await p.waitForSelector(`.pagina [data-ac=${b}]`);
+    await p.evaluate(() => __azure.acoes.desliga());
+    await p.waitForSelector('.pagina [data-ac=vaiConectar]');
+    assert.equal(await p.$(`.pagina [data-ac=${b}]`), null);
+    await p.click('.pagina [data-ac=vaiConectar]');
+    await ligado(p);
+  }
+  return p;
+});
+teste('teclado do iPhone não cobre o botão de salvar', async () => {
+  const p = await abre({
+    antes: `{ const v = new EventTarget(); Object.assign(v, { height: 643, offsetTop: 0, scale: 1 }); Object.defineProperty(window, 'visualViewport', { value: v }); }`,
+  });
+  await vai(p, 'carro/abastecimentos');
+  await p.click('.pagina [data-ac=abasteci]');
+  await p.waitForSelector('#folha.v input');
+  const fundo = () =>
+    p.evaluate(() => Math.round(document.querySelector('#folhaC .bts .bt').getBoundingClientRect().bottom));
+  await p.waitForTimeout(300);
+  assert.ok((await fundo()) > 343, 'sem teclado o botão fica embaixo');
+  await p.evaluate(() => {
+    visualViewport.height = 343;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await p.evaluate(() => document.querySelector('#folhaC').scrollTo(0, 9999));
+  assert.ok((await fundo()) <= 343, 'botão em ' + (await fundo()));
+  return p;
+});
+
 /* ---------- interface ---------- */
 teste('barra some no painel e o primeiro toque só a traz de volta', async () => {
   const p = await conecta();

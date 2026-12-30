@@ -13,7 +13,15 @@ export let brutaV = null;
 
 /** estado: off, escolha, conectando, on, voltando, semcarro · fonte: vgate, cabo, demo, replay */
 export const con = { estado: 'off', fonte: null, nome: '', etapa: '', erro: null, hz: null, volt: '', resp: '' };
+let origem = 'carro';
 export function mudaCon(o) {
+  /* carro, demonstração e gravação não se misturam: ao trocar, menor, maior e gráfico começam do zero */
+  const g = !('fonte' in o) ? origem : o.fonte === 'demo' || o.fonte === 'replay' ? o.fonte : 'carro';
+  if (g !== origem) {
+    origem = g;
+    for (const L of [min, max, hist]) for (const k in L) delete L[k];
+    emite('origem', g);
+  }
   Object.assign(con, o);
   emite('conexao', con);
 }

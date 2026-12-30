@@ -80,8 +80,21 @@ export function vgate(S) {
       b = '';
       if (!vivo) return;
       V.pedidos.push(c);
+      if (V.zerado) {
+        /* depois de reiniciar: eco ligado e a primeira conversa com a central demora */
+        if (c === 'ATE0') V.zerado = 0;
+        const t = V.zerado === 1 && !c.startsWith('AT') ? 3200 : 60;
+        if (!c.startsWith('AT') && V.zerado) V.zerado = 2;
+        setTimeout(() => diz(c + '\r' + (t > 1000 ? 'BUS INIT: ...OK\r' : '') + resp(c) + '\r\r>'), t);
+        return;
+      }
       setTimeout(() => diz(resp(c) + '\r\r>'), V.lento || 25);
     };
+    if (vivo)
+      V.reinicia = () => {
+        V.zerado = 1;
+        diz('\r\rELM327 v2.2\r\r>');
+      };
     const rx = {
       properties: { notify: true },
       startNotifications: async () => {
@@ -191,7 +204,7 @@ export function cabo() {
     p(5, K.v, 1);
     p(8, (K.r / 740) * 56, 2);
     p(10, 120, 1);
-    p(11, 185, 1);
+    p(11, K.agua || 185, 1);
     p(12, 180, 1);
     p(13, 160, 1);
     p(14, (72 - (6 + K.r / 200)) / 0.375, 1);

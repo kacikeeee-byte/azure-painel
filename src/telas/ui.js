@@ -3,7 +3,8 @@ import { $, $$, esc, limita, fx } from '../nucleo/util.js';
 import { emite, ouve } from '../nucleo/eventos.js';
 import { aj, salvaAj } from '../nucleo/armazem.js';
 import { icone } from './icones.js';
-import { ir, volta } from './rotas.js';
+import { ir, volta, abre } from './rotas.js';
+import { con } from '../nucleo/estado.js';
 
 export const acoes = {};
 /** Registra ações: acao({ apagar(el, dado) {…} }). */
@@ -82,6 +83,16 @@ export function diz(t, ms = 3200, extra = '') {
 }
 
 /* ---------- folha que sobe de baixo ---------- */
+/* No iPhone o teclado cobre a página em vez de encolhê-la: a folha sobe junto, para o botão de salvar não ficar atrás dele. */
+const vv = window.visualViewport;
+if (vv) {
+  const sobe = () => {
+    const h = vv.scale > 1.05 ? 0 : Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+    document.documentElement.style.setProperty('--tec', h + 'px');
+  };
+  vv.addEventListener('resize', sobe);
+  vv.addEventListener('scroll', sobe);
+}
 let aoFechar = null,
   foco = null;
 export function folha(titulo, html, { fecha, larga } = {}) {
@@ -127,6 +138,16 @@ export function confirma(titulo, texto, sim = 'Confirmar') {
     };
   });
 }
+
+/** O que mostrar numa tela que precisa do carro. Com o Vgate já ligado, tocar em conectar derrubaria a conexão. */
+export const pedeCarro = () =>
+  `<span class="precisa">${con.estado === 'semcarro' ? 'Ligue a ignição. O adaptador já está conectado.' : ['escolha', 'conectando', 'voltando'].includes(con.estado) ? 'Conectando ao adaptador.' : con.fonte === 'replay' ? 'Saia da gravação para usar com o carro.' : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' })}</span>`;
+let estAnt = '';
+ouve('conexao', () => {
+  if (con.estado === estAnt) return;
+  estAnt = con.estado;
+  if ($('.pagina .precisa') && !folhaAberta() && $('#cheia').hidden) abre();
+});
 
 /* ---------- toques ---------- */
 export function iniciaUi() {

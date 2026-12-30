@@ -31,6 +31,16 @@ export function valorDe(r, m) {
 }
 export const temCabo = () => 'serial' in navigator;
 
+/** Todos os valores de um bloco 0B 03. */
+export function valores(r) {
+  const o = {};
+  for (const k in MAPA) {
+    const v = valorDe(r, MAPA[k]);
+    if (v != null && isFinite(v)) o[k] = v;
+  }
+  return o;
+}
+
 export class Ds2 {
   constructor(porta, reg) {
     this.porta = porta;
@@ -134,11 +144,6 @@ export class Ds2 {
     const r = await this.pede([0x0b, 0x03]);
     if (!r || r[2] !== 0xa0) return null;
     this.ult = r;
-    const o = {};
-    for (const k in MAPA) {
-      const v = valorDe(r, MAPA[k]);
-      if (v != null && isFinite(v)) o[k] = v;
-    }
-    return o;
+    return valores(r);
   }
 }

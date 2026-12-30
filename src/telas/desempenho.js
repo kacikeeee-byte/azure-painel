@@ -20,12 +20,11 @@ import {
 } from '../carro/pista.js';
 import { gps, quer, larga, gpsVivo, temGps } from '../carro/gps.js';
 import { tela, abre, atual } from './rotas.js';
-import { acao, botao, linha, lista, secao, vazio, diz, confirma } from './ui.js';
+import { acao, botao, pedeCarro, linha, lista, secao, vazio, diz, confirma } from './ui.js';
 import { traca, sobDedo, maisPerto } from './grafico.js';
 import { nums } from './carro.js';
 
 const s2 = t => fx(t, 1) + ' s';
-const conecta = () => botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' });
 const pronto = () => ligado() && con.fonte !== 'replay';
 const AVISO =
   '<p class="ds" style="margin-top:28px">Meça em lugar fechado ou pista. Na rua, respeite o limite e deixe a voz avisar em vez de olhar a tela.</p>';
@@ -71,11 +70,12 @@ tela('desempenho/medir', {
     const L = ler('recordes', {})[k] || [],
       b = melhorDe(k),
       on = med && med.tipo === k;
-    return `<div class="heroi"><div class="gd" id="mdV">${on && med.fase === 'fim' ? fx(med.res.t, 1) : '—'}<small>${on && med.fase !== 'fim' ? 'km/h' : 'segundos'}</small></div><p id="mdT">${on ? fraseMed(k, med) : T.como}</p></div><div class="bts">${!pronto() ? conecta() : on && med.fase !== 'fim' ? botao('Cancelar', 'cancelaMed') : botao(on ? 'Medir de novo' : 'Preparar', 'armaMed', { tipo: 'pri', dado: k })}</div>
+    return `<div class="heroi"><div class="gd" id="mdV">${on && med.fase === 'fim' ? fx(med.res.t, 1) : '—'}<small>${on && med.fase !== 'fim' ? 'km/h' : 'segundos'}</small></div><p id="mdT">${on ? fraseMed(k, med) : T.como}</p></div><div class="bts">${!pronto() ? pedeCarro() : on && med.fase !== 'fim' ? botao('Cancelar', 'cancelaMed') : botao(on ? 'Medir de novo' : 'Preparar', 'armaMed', { tipo: 'pri', dado: k })}</div>
       ${b ? secao('Melhor', nums([['Tempo', fx(b.t, 2), 's'], b.vf && ['Velocidade no fim', fx(b.vf), 'km/h'], b.dist && ['Distância', fx(b.dist), 'm'], ['Quando', quando(b.d).split(',')[0]]])) : ''}${L.length ? secao('Últimas', lista(L.slice(0, 12).map(x => linha({ t: quando(x.d), d: [x.vf ? fx(x.vf) + ' km/h no fim' : '', x.dist ? fx(x.dist) + ' m' : ''].filter(Boolean).join(', '), v: fx(x.t, 2) + ' s' }))) + `<div class="bts">${botao('Apagar tempos', 'apagaTempos', { tipo: 'txt', dado: k })}</div>`) : ''}
       <p class="ds" style="margin-top:24px">O carro informa a velocidade poucas vezes por segundo. O app calcula o instante exato entre duas leituras; conte com cerca de 0,2 s de margem.</p>`;
   },
   depois: (t, k) => {
+    const havia = pronto();
     const f = () => {
       const e = $('#mdV');
       if (!e || !med || med.tipo !== k || med.fase === 'fim') return;
@@ -90,6 +90,7 @@ tela('desempenho/medir', {
       }),
       ouve('conexao', () => {
         if (!pronto() && med) cancela();
+        else if (pronto() !== havia) abre();
       }),
     ];
     return () => L.forEach(x => x());
@@ -112,6 +113,15 @@ acao({
   },
 });
 
+/* Saiu da tela com a medição armada: volta a ler tudo. Ela lê quase só a velocidade, e os outros relógios ficariam vazios. */
+ouve('tela', a => {
+  const m = med && med.fase !== 'fim' && a.k !== 'desempenho/medir',
+    d = dino.fase !== 'off' && a.k !== 'desempenho/dino';
+  if (m) cancela();
+  if (d) paraDino();
+  if (m || d) diz(m ? 'Medição cancelada.' : 'Dinamômetro cancelado.');
+});
+
 /* ---------- dinamômetro ---------- */
 tela('desempenho/dino', {
   titulo: 'Dinamômetro',
@@ -130,7 +140,7 @@ tela('desempenho/dino', {
             ])}`
           : '<p class="ds">Numa reta plana e vazia, em 3ª marcha abaixo de 2.000 rpm, pise fundo até perto de 6.000 rpm. O app calcula a potência pela aceleração.</p>'
     }
-      ${dino.erro ? `<p class="msg av">${dino.erro}</p>` : ''}<div class="bts">${!pronto() ? conecta() : on ? botao('Cancelar', 'paraDino') : botao(R ? 'Nova puxada' : 'Preparar', 'armaDino', { tipo: 'pri' })}</div>
+      ${dino.erro ? `<p class="msg av">${dino.erro}</p>` : ''}<div class="bts">${!pronto() ? pedeCarro() : on ? botao('Cancelar', 'paraDino') : botao(R ? 'Nova puxada' : 'Preparar', 'armaDino', { tipo: 'pri' })}</div>
       ${R && !on ? `<p class="mut" id="diC" style="margin-top:20px;min-height:1.4em">Potência, em cv</p><canvas class="gf" id="diP"></canvas><p class="mut">Torque, em Nm</p><canvas class="gf" id="diN" style="height:150px"></canvas>${an ? `<div class="lg-t"><span style="--c:var(--s1)">${quando(R.d)}</span><span style="--c:var(--s2)">${quando(an.d)}</span></div>` : ''}` : ''}
       <p class="ds" style="margin-top:24px">Estimativa com ${milhar(aj.massa)} kg, que você ajusta em Ajustes, Carro. Serve para comparar antes e depois, não vale como número de bancada.</p>`;
   },
@@ -179,14 +189,18 @@ tela('desempenho/dino', {
       }
     };
     q();
-    const a = ouve('quarto', q),
-      b = ouve('dino', () => {
-        if (atual && atual.k === 'desempenho/dino') abre();
-      });
-    return () => {
-      a();
-      b();
-    };
+    const havia = pronto(),
+      L2 = [
+        ouve('quarto', q),
+        ouve('dino', () => {
+          if (atual && atual.k === 'desempenho/dino') abre();
+        }),
+        ouve('conexao', () => {
+          if (!pronto() && dino.fase !== 'off') paraDino();
+          else if (pronto() !== havia) abre();
+        }),
+      ];
+    return () => L2.forEach(x => x());
   },
 });
 acao({ armaDino, paraDino });

@@ -34,10 +34,10 @@ import {
 import { traca, limites } from './grafico.js';
 
 const num = (t, v, u = '') => `<div><small>${t}</small><b>${v}${u ? ` <em>${u}</em>` : ''}</b></div>`;
-export const nums = L =>
-  `<div class="nums">${L.filter(Boolean)
-    .map(x => num(...x))
-    .join('')}</div>`;
+export const nums = L => {
+  const n = L.filter(Boolean);
+  return `<div class="nums n${n.length}">${n.map(x => num(...x)).join('')}</div>`;
+};
 const corte = f => (f == null ? '' : f <= 0.08 ? 'al' : f <= 0.18 ? 'av' : '');
 
 /* ---------- tela principal ---------- */

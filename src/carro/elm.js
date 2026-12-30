@@ -239,7 +239,8 @@ const PERIODO = {
   ltft1: 7000,
   ltft2: 7000,
 };
-export const vidaDe = k => (k === 'r' || k === 'v' ? 3500 : (PERIODO[k] || 1500) * 2.5 + 3500);
+export const vidaDe = k =>
+  k === 'r' || k === 'v' ? 3500 : (PERIODO[k] || 1500) * (PERIODO[k] >= 6000 ? 4 : 2.5) + 3500;
 
 /** Escolhe a próxima leitura. De cada 5, três são rotação e velocidade; as outras duas vão para a mais atrasada. */
 export class Rodizio {
@@ -258,6 +259,12 @@ export class Rodizio {
     this.aoExtra = fn;
   }
   proxima(sup, agora = performance.now()) {
+    /* a temperatura da água passa na frente de tudo, até de uma medição armada: é o que evita fundir o motor */
+    this.t0 ??= agora;
+    if (sup.has('05') && agora - (this.ult.agua ?? this.t0) > 5000) {
+      this.ult.agua = agora;
+      return '05';
+    }
     if (this.extra && this.extra.length && this.j++ % 2) return this.extra[(this.j >> 1) % this.extra.length];
     if (this.so) {
       const L = this.so.filter(k => sup.has(PID_DE[k]));

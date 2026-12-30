@@ -15,7 +15,7 @@ import { temCabo } from '../carro/ds2.js';
 import { gravando, tempoGravado } from '../carro/gravador.js';
 import { afer, comecaAfer, paraAfer } from '../carro/gps.js';
 import { tela, volta as sobe, ir, abre, atual } from './rotas.js';
-import { acao, botao, linha, lista, secao, segs, vazio, diz, confirma, chave, opcoes } from './ui.js';
+import { acao, botao, pedeCarro, linha, lista, secao, segs, vazio, diz, confirma, chave, opcoes } from './ui.js';
 import { traca, limites, sobDedo, maisPerto } from './grafico.js';
 import { roda } from './testar.js';
 import { reve } from './painel/index.js';
@@ -217,7 +217,7 @@ function pintaCod() {
   $('#codB').innerHTML = on
     ? botao(lendo ? 'Lendo' : 'Ler códigos', 'leCod', { tipo: 'pri', off: !!lendo }) +
       (tem && !lendo ? botao('Apagar da central', 'apagaCod') : '')
-    : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' });
+    : pedeCarro();
   const m = $('#codM');
   if (m) m.innerHTML = outrasFalhas();
 }
@@ -381,7 +381,7 @@ tela('diagnostico/teste', {
       off = t.vgate && caboAtual();
     opT[k] = opT[k] || Object.fromEntries((t.op || []).map(o => [o[0], o[3]]));
     return `<p class="ds">${t.d}</p>${secao('Antes de começar', `<ul class="pts">${t.antes.map(a => `<li>${a}</li>`).join('')}</ul>`)}${t.op ? secao('O que fazer', lista(t.op.map(([o, n, d]) => `<button class="ln" role="switch" aria-checked="${!!opT[k][o]}" data-ac="opTeste" data-d="${k}|${o}"><span class="lt"><b>${n}</b><small>${d}</small></span><i class="cv"></i></button>`))) : ''}
-      <div class="bts" id="tB">${off ? '<p class="ds">Este teste é feito com o Vgate, não com o cabo.</p>' : on ? botao('Começar', 'comecaTeste', { tipo: 'pri', dado: k }) : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' })}</div>
+      <div class="bts" id="tB">${off ? '<p class="ds">Este teste é feito com o Vgate, não com o cabo.</p>' : on ? botao('Começar', 'comecaTeste', { tipo: 'pri', dado: k }) : pedeCarro()}</div>
       ${u ? secao('Resultado, ' + quando(u.d), itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
   },
   depois: () =>
@@ -419,7 +419,7 @@ tela('diagnostico/termostato', {
   html: () => {
     const u = ler('ultTermo'),
       a = le('agua');
-    return `<p class="ds">Comece com o motor frio e dirija normalmente. O app acompanha a água por até 30 minutos e diz se o termostato está bom.</p>${termo.on ? `<div class="heroi"><div class="gd"><span id="teV">${fx(a)}</span><small>°C agora</small></div><p id="teT"></p></div><canvas class="gf" id="teG"></canvas><div class="bts">${botao('Parar', 'paraTermo')}</div>` : `<div class="bts">${ligado() ? botao('Começar', 'comecaTermo', { tipo: 'pri' }) : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' })}</div>`}${u && !termo.on ? secao('Resultado, ' + quando(u.d), itens([{ nv: u.st, t: u.st === 'ok' ? 'Termostato bom' : u.st === 'av' ? 'Vale observar' : 'Termostato com defeito', d: u.tx }]) + (u.pts ? '<canvas class="gf" id="teG"></canvas>' : '')) : ''}`;
+    return `<p class="ds">Comece com o motor frio e dirija normalmente. O app acompanha a água por até 30 minutos e diz se o termostato está bom.</p>${termo.on ? `<div class="heroi"><div class="gd"><span id="teV">${fx(a)}</span><small>°C agora</small></div><p id="teT"></p></div><canvas class="gf" id="teG"></canvas><div class="bts">${botao('Parar', 'paraTermo')}</div>` : `<div class="bts">${ligado() ? botao('Começar', 'comecaTermo', { tipo: 'pri' }) : pedeCarro()}</div>`}${u && !termo.on ? secao('Resultado, ' + quando(u.d), itens([{ nv: u.st, t: u.st === 'ok' ? 'Termostato bom' : u.st === 'av' ? 'Vale observar' : 'Termostato com defeito', d: u.tx }]) + (u.pts ? '<canvas class="gf" id="teG"></canvas>' : '')) : ''}`;
   },
   depois: () => {
     const f = () => {
@@ -453,7 +453,7 @@ tela('diagnostico/velocimetro', {
   titulo: 'Velocímetro e GPS',
   html: () => {
     const u = ler('ultAfer');
-    return `<p class="ds">Rode acima de 30 km/h em linha reta por uns 30 segundos, ao ar livre. O app compara o velocímetro com o GPS do celular.</p>${u ? `<div class="heroi"><div class="gd">${fx(Math.abs(u.e), 1)}<small>% ${u.e >= 0 ? 'a mais no velocímetro' : 'a menos no velocímetro'}</small></div><p>Medido ${quando(u.d)}. Velocímetros costumam marcar de 2 a 5% a mais.</p></div>` : ''}${afer.on ? `<p class="ds" id="afT">Medindo.</p>${segs(0).replace('class="sgs ', 'id="afS" class="sgs ')}` : ''}<div class="bts">${afer.on ? botao('Parar', 'paraAfer') : ligado() ? botao('Medir', 'medeVel', { tipo: 'pri' }) : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' })}</div>${lista([chave('corVel', 'Corrigir a velocidade no painel', 'Usa a última medição. Com o mapa aberto ela se ajusta sozinha.')])}`;
+    return `<p class="ds">Rode acima de 30 km/h em linha reta por uns 30 segundos, ao ar livre. O app compara o velocímetro com o GPS do celular.</p>${u ? `<div class="heroi"><div class="gd">${fx(Math.abs(u.e), 1)}<small>% ${u.e >= 0 ? 'a mais no velocímetro' : 'a menos no velocímetro'}</small></div><p>Medido ${quando(u.d)}. Velocímetros costumam marcar de 2 a 5% a mais.</p></div>` : ''}${afer.on ? `<p class="ds" id="afT">Medindo.</p>${segs(0).replace('class="sgs ', 'id="afS" class="sgs ')}` : ''}<div class="bts">${afer.on ? botao('Parar', 'paraAfer') : ligado() ? botao('Medir', 'medeVel', { tipo: 'pri' }) : pedeCarro()}</div>${lista([chave('corVel', 'Corrigir a velocidade no painel', 'Usa a última medição. Com o mapa aberto ela se ajusta sozinha.')])}`;
   },
   depois: () =>
     ouve('segundo', () => {
@@ -506,7 +506,7 @@ tela('diagnostico/gravacoes', {
           ? botao(`Parar em ${cronometro(tempoGravado())}`, 'grava', { tipo: 'pri', i: 'parar' })
           : ligado() && con.fonte !== 'replay'
             ? botao('Gravar agora', 'grava', { tipo: 'pri', i: 'gravar' })
-            : botao('Conectar ao Vgate', 'vaiConectar', { tipo: 'pri', i: 'bt' });
+            : pedeCarro();
     };
     const l = async () => {
       const L = await gravacoes.lista(),
@@ -725,7 +725,7 @@ tela('diagnostico/relatorio', {
         ['md', 'Obsidian'],
       ],
       { ac: 'fmtRel', valor: formato },
-    )}<div class="bts" style="margin-bottom:18px">${botao('Enviar', 'enviaRel', { tipo: 'pri', i: 'envia' })}${botao('Copiar texto', 'copiaRel')}</div><div class="txl" id="relT">${esc(relatorioTexto())}</div>`,
+    )}<div class="bts" style="margin-bottom:18px">${botao('Enviar', 'enviaRel', { tipo: 'pri', i: 'envia' })}${botao('Copiar texto', 'copiaRel')}</div><div class="txl" id="relT" tabindex="0">${esc(relatorioTexto())}</div>`,
 });
 acao({
   fmtRel(e, d) {

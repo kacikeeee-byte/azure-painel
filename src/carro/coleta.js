@@ -1,10 +1,10 @@
 /* Pelo cabo: pergunta à MS42 tudo que ela responde (só leitura) e grava 60 s. Serve para comparar o carro ao longo do tempo. */
 import { ler, guardar, PERFIL } from '../nucleo/armazem.js';
-import { le } from '../nucleo/estado.js';
+import { le, poe } from '../nucleo/estado.js';
 import { espera, media, desvio, fx } from '../nucleo/util.js';
 import { fala } from '../nucleo/voz.js';
 import { caboAtual, exclusivo } from './conexao.js';
-import { hexa, MAPA, valorDe } from './ds2.js';
+import { hexa, MAPA, valorDe, valores } from './ds2.js';
 import { Parou } from './testes.js';
 
 const deHexa = t => t.split(' ').map(x => parseInt(x, 16));
@@ -82,7 +82,12 @@ export async function coleta(T, op) {
         const r = await c.pede(deHexa(k), 1000);
         if (r) {
           l[k] = hexa(r);
-          if (k === '0B 03') c.ult = r;
+          if (k === '0B 03' && r[2] === 0xa0) {
+            c.ult = r;
+            /* a coleta ocupa o cabo por mais de um minuto: painel e avisos continuam vivos com estes valores */
+            const o = valores(r);
+            for (const q in o) poe(q, o[q], 2500);
+          }
         }
       }
       R.amostras.push(l);

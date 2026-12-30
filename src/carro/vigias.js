@@ -45,6 +45,19 @@ zera();
 ouve('conexao', () => {
   if (con.estado === 'off') zera();
 });
+/* a demonstração tem a lista dela; ao sair, a do carro volta como estava */
+let doCarro = null;
+ouve('origem', g => {
+  const volta = g === 'demo' ? null : doCarro;
+  if (g === 'demo') doCarro = { a: [...avisos], d: [...ditos] };
+  else if (!volta) return;
+  else doCarro = null;
+  limpaAvisos();
+  if (!volta) return;
+  avisos.push(...volta.a);
+  volta.d.forEach(([id, t]) => ditos.set(id, t));
+  emite('aviso', null);
+});
 ouve('segundo', () => {
   if (!ligado() || con.fonte === 'replay' || le('r') == null) return;
   const r = le('r'),

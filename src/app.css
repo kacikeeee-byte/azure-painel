@@ -175,6 +175,12 @@ p {
   flex: 1;
   height: var(--nav);
 }
+@media (max-width: 350px) {
+  #abas button {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+}
 body.imerso #abas {
   display: none;
 }
@@ -321,6 +327,9 @@ button.ln:active {
   align-items: center;
   gap: 10px;
   margin-top: 16px;
+}
+.precisa {
+  color: var(--txt2);
 }
 .bts + .lista,
 .ds + .lista {
@@ -595,6 +604,13 @@ input[type='range'] {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 18px 16px;
   margin: 10px 0;
+}
+@media (max-width: 480px) {
+  .nums.n3 {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
 }
 .nums div > small {
   display: block;
@@ -1211,6 +1227,8 @@ body:not(.ret) .regua span {
 }
 .ret .dgt .r {
   justify-content: flex-end;
+  /* mesma linha de base da velocidade, que tem letra maior */
+  padding-bottom: calc((min(23vw, 13vh) - min(9vw, 5.2vh)) * 0.2);
 }
 .ret .dgt .r b {
   font-size: min(9vw, 5.2vh);
@@ -1342,10 +1360,12 @@ body:not(.ret) .bl b {
 .fog small {
   color: var(--txt2);
   font-size: 15px;
-  margin-top: 8px;
+  margin-top: 20px;
 }
 .fog b {
   letter-spacing: -0.04em;
+  /* tira a folga de baixo da letra: números de tamanhos diferentes ficam na mesma linha */
+  margin-bottom: -0.16em;
 }
 .qa {
   grid-area: a;
@@ -1358,6 +1378,11 @@ body:not(.ret) .bl b {
 }
 .ret .fog {
   grid-template: 'a a' 1.6fr 'b c' 1fr/1.25fr 1fr;
+}
+.ret .fog .qb,
+.ret .fog .qc {
+  justify-content: flex-end;
+  padding-bottom: 5vh;
 }
 body:not(.ret) .fog {
   grid-template: 'a b' 1fr 'a c' 1fr/1.7fr 1fr;
@@ -1609,6 +1634,7 @@ body:not(.ret) .cz p {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding-bottom: var(--tec, 0px);
   visibility: hidden;
   opacity: 0;
   transition:

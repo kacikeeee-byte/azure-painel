@@ -95,7 +95,8 @@ function prende(d) {
   d.presoAzure = true;
   d.addEventListener('gattserverdisconnected', () => {
     reg('Bluetooth desconectou');
-    if (d === dev && elm) elm.porta.aoCair();
+    /* com a demonstração aberta, `elm` já é o dela */
+    if (d === dev && elm && !sim) elm.porta.aoCair();
   });
 }
 /** Precisa ser chamada direto do toque: o navegador só abre a lista assim. */
@@ -307,7 +308,11 @@ export async function ligaDemo() {
   const e = new Elm(sim, () => {});
   elm = e;
   const p = await prepara(e, { rapida: true }).catch(() => null);
-  if (g !== ger || !p || !p.ok) return;
+  if (g !== ger) return;
+  if (!p || !p.ok) {
+    desliga();
+    return;
+  }
   e.aoMorrer = () => caiu(g);
   entrou(true);
   laco(g, e, true);
