@@ -9,6 +9,7 @@ import { espera, fx, media, mediana } from '../nucleo/util.js';
 import { elmAtual, caboAtual, exclusivo, reg, rodizio } from './conexao.js';
 import { atual as viagemAtual, bordo, vencidas } from './viagem.js';
 import { giroTroca, modoTroca } from './motor.js';
+import { leCodigos, contaCodigos, codigosNovos, descreve, dica } from './falhas.js';
 
 /* ---------- lista de avisos ---------- */
 export const avisos = [];
@@ -434,6 +435,81 @@ ouve('segundo', async () => {
   } finally {
     rodizio.intercala(null, null);
     vc.on = false;
+  }
+});
+
+/* ---------- código de falha novo, sozinho ---------- */
+/* A contagem é uma pergunta só, a cada minuto. A leitura inteira, com os pendentes, sai 20 s depois de conectar, a cada
+   5 minutos ou quando a contagem muda: os relógios param por menos de um segundo. */
+const INTEIRA = 5 * 60000;
+export const cd = { t: 0, t1: 0, n: null, on: false, desiste: false };
+let emTeste = false;
+ouve('cheia', v => {
+  emTeste = v;
+});
+ouve('entrou', () => {
+  const t = Date.now();
+  Object.assign(cd, { t: t - INTEIRA + 20000, t1: t, n: null, desiste: false });
+});
+/** Avisa o que apareceu de novo desde a última leitura. */
+export function avisaCodigos(antes, R) {
+  const { c, pend } = codigosNovos(antes, R),
+    N = [...c, ...pend];
+  if (!N.length) return;
+  const x = N[0],
+    um = N.length === 1,
+    /* falha de ignição com o motor girando manda gasolina crua para o catalisador */
+    ig = c.some(k => /^P030\d$/.test(k));
+  avisa(
+    'dtc' + N.join(),
+    ig ? 'al' : 'av',
+    um ? `Código novo: ${x}` : `${N.length} códigos novos`,
+    N.map(k => `${k}: ${descreve(k)}${EH_E46 && dica(k) ? '. ' + dica(k) : ''}`).join(' ') +
+      (c.length ? '' : ' Ainda pendente: se repetir, vira código gravado.'),
+    {
+      voz: um ? `código de falha novo. ${descreve(x)}` : `${N.length} códigos de falha novos`,
+      denovo: 1,
+      curto: ig ? 'Alivie o pé: pode estragar o catalisador.' : um ? descreve(x) : N.join(', '),
+      i: 'motor',
+    },
+  );
+}
+ouve('segundo', async () => {
+  const t = Date.now(),
+    inteira = t - cd.t >= INTEIRA;
+  if (
+    cd.on ||
+    cd.desiste ||
+    emTeste ||
+    !aj.avCod ||
+    con.fonte !== 'vgate' ||
+    !ligado() ||
+    !elmAtual() ||
+    rodizio.so ||
+    (!inteira && t - cd.t1 < 60000)
+  )
+    return;
+  cd.on = true;
+  try {
+    if (!inteira) {
+      const n = await contaCodigos();
+      cd.t1 = Date.now();
+      if (n == null || cd.n == null || n === cd.n) return;
+    }
+    const antes = ler('ultDtc'),
+      R = await leCodigos();
+    cd.t = cd.t1 = Date.now();
+    /* central que não responde a isto: não insiste, para não travar os relógios à toa */
+    if (R.erro) {
+      cd.desiste = true;
+      reg('Leitura automática de códigos desligada até reconectar: ' + R.erro);
+      return;
+    }
+    cd.n = R.n;
+    avisaCodigos(antes, R);
+    emite('codigos', R);
+  } finally {
+    cd.on = false;
   }
 });
 

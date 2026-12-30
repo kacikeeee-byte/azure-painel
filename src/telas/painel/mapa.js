@@ -10,7 +10,8 @@ const peds = new Map();
 let zx = 0;
 const trilha = [];
 let rumoS = 0;
-function pedaco(z, x, y) {
+/** Pedaço do mapa, com memória. `ok` quando já chegou, `ruim` quando falhou. */
+export function pedaco(z, x, y) {
   const n = 2 ** z;
   if (y < 0 || y >= n) return null;
   x = ((x % n) + n) % n;
@@ -33,7 +34,8 @@ function pedaco(z, x, y) {
   }
   return t;
 }
-const merc = (la, lo, z) => {
+/** Latitude e longitude em pixels do mundo inteiro na aproximação z. */
+export const merc = (la, lo, z) => {
   const n = 256 * 2 ** z,
     s = Math.sin((la * Math.PI) / 180);
   return [((lo + 180) / 360) * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];

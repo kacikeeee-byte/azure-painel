@@ -56,6 +56,9 @@ const POR_CARRO = new Set([
   'medCons',
   'consVel',
   'consHist',
+  'tanqueReal',
+  'trajAberto',
+  'tjs',
 ]);
 const chave = k => (EH_E46 || !POR_CARRO.has(k) ? 'azp_' + k : 'azp_' + PERFIL + '__' + k);
 
@@ -126,6 +129,10 @@ const PADRAO = {
   preco: null,
   odo: null,
   kmApp: 0,
+  lApp: 0,
+  avCod: 1,
+  silencio: 0,
+  trajeto: 0,
   manut: null,
   avManut: null,
 };
@@ -186,6 +193,20 @@ for (const m of aj.manut) m.n = m.n.replace(' (ponto fraco da E46)', '');
 for (const [n, i] of MANUT)
   if (EH_E46 && !aj.manutPronta && !aj.manut.some(m => m.n === n)) aj.manut.push({ n, i, u: null });
 aj.manutPronta = 1;
+/* O óleo vence também pela gasolina queimada, como no painel da E46, e alguns itens vencem pelo tempo. Uma vez só. */
+if (EH_E46 && !aj.manutTempo) {
+  for (const [n, m, gas] of [
+    ['Óleo e filtro de óleo', 12, 1],
+    ['Fluido de freio', 24],
+    ['Fluido de arrefecimento', 48],
+  ]) {
+    const x = aj.manut.find(q => q.n === n);
+    if (!x) continue;
+    x.m ??= m;
+    if (gas) x.gas ??= 1;
+  }
+  aj.manutTempo = 1;
+}
 let pend = null;
 export function salvaAj() {
   clearTimeout(pend);

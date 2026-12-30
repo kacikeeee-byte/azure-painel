@@ -25,7 +25,11 @@ const ESCALA = {
   v: { min: 0, max: 260, n: 52, cada: 40, medio: 20, menor: 10, num: x => x, rot: 'km/h' },
 };
 
+/** Giro em que o conta-giros volta a aparecer no modo silencioso. */
+export const giroAcorda = () => Math.min(4500, giroTroca() - 300);
 export class Grande {
+  /** Modo silencioso em uso (quem liga é a tela do painel). */
+  static calado = false;
   /** canal: 'r' ou 'v'. centro: o que aparece em número no meio ('v', 'r' ou 'g' de marcha). pe: idem, embaixo.
       vao: o arco que fecha o anel embaixo, como no painel original: 'med' (consumo médio) ou 'tq' (tanque). */
   constructor(pai, { canal, centro, pe, vao, t, escuro }) {
@@ -38,6 +42,8 @@ export class Grande {
     this.pico = -1;
     this.picoT = 0;
     this.tx = {};
+    this.so = centro;
+    this.vivoAte = 0;
     const tk = escuro ? t.nu : '#0B0D10',
       fr = escuro ? '#7C858F' : '#66707A',
       img = imagem(t, canal),
@@ -138,10 +144,15 @@ export class Grande {
   }
   numeros() {
     /* sem saber as relações do câmbio ainda, o centro mostra a rotação em vez de um traço */
-    const so = this.centro === 'g' && le('r') != null && !tabela().t.length ? 'r' : this.centro;
-    if (so !== this.so && this.centro === 'g') {
+    const so =
+      this.centro === 'g' && le('r') != null && !tabela().t.length
+        ? 'r'
+        : this.centro === 'r' && Grande.calado && !this.vivo
+          ? 'v'
+          : this.centro;
+    if (so !== this.so) {
       this.so = so;
-      this.n2.textContent = so === 'r' ? 'rpm' : 'marcha';
+      this.n2.textContent = { r: 'rpm', v: 'km/h', g: 'marcha' }[so];
       this.n1.classList.toggle('mr', so === 'g');
       this.n1.classList.toggle('r4', so === 'r');
     }
@@ -192,6 +203,15 @@ export class Grande {
     const mexe = this.mola.anda(alvo, dt);
     this.agu.style.transform = `rotate(${this.mola.x.toFixed(2)}deg)`;
     this.pintaAnel(agora);
+    /* no modo silencioso o conta-giros só aparece perto da troca, e fica mais 3 segundos */
+    if (this.acorda) {
+      if ((le('r') || 0) >= giroAcorda()) this.vivoAte = agora + 3000;
+      const viv = agora < this.vivoAte;
+      if (viv !== this.vivo) {
+        this.vivo = viv;
+        this.el.classList.toggle('vivo', viv);
+      }
+    }
     if (agora - (this.nT || 0) > 90 || !mexe) {
       this.nT = agora;
       this.numeros();

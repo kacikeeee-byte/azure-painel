@@ -322,6 +322,10 @@ export function somaKm(km) {
   aj.kmApp = (aj.kmApp || 0) + km;
   salvaDepois();
 }
+/** Litros queimados com o app ligado, para as revisões que contam pela gasolina. */
+export function somaLitros(l) {
+  aj.lApp = (aj.lApp || 0) + l;
+}
 export const odometro = () => (aj.odo ? aj.odo.km + ((aj.kmApp || 0) - aj.odo.base) : null);
 export function acertaOdometro(km) {
   aj.odo = { km, base: aj.kmApp || 0 };

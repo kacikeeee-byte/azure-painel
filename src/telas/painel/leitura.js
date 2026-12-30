@@ -21,6 +21,11 @@ export const EXTRAS = {
       const t = tanque();
       return t && t.aut != null ? milhar(t.aut) : '—';
     },
+    /* reserva: abaixo de 12% do tanque */
+    nv: () => {
+      const t = tanque();
+      return !t || t.f == null || t.f >= 0.12 ? '' : t.f < 0.06 ? 'al' : 'av';
+    },
   },
   viagem: { n: 'Distância da viagem', c: 'Viagem', u: 'km', x: viagem },
   gasto: {
@@ -46,7 +51,7 @@ export function leitura(k) {
   }
   if (k === 'med') return { c: MED.c, t: MED.x(), u: MED.u, x: media(), nv: '' };
   const e = EXTRAS[k];
-  if (e) return { c: e.c, t: e.x(), u: e.u, nv: '' };
+  if (e) return { c: e.c, t: e.x(), u: e.u, nv: e.nv ? e.nv() : '' };
   const c = CANAIS[k],
     x = le(k);
   return { c: c.c, t: fx(x, c.d), u: c.u, x, nv: nivel(k, x) };

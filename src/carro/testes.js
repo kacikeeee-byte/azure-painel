@@ -6,7 +6,7 @@ import { le, ehDemo, con, brutaV, totalLeituras } from '../nucleo/estado.js';
 import { espera, fx, sinal, media, desvio, limita } from '../nucleo/util.js';
 import { fala, bip } from '../nucleo/voz.js';
 import { ORDEM } from './canais.js';
-import { elmAtual, caboAtual, exclusivo, motorista } from './conexao.js';
+import { elmAtual, caboAtual, exclusivo, motorista, rodizio } from './conexao.js';
 import { hexa } from './ds2.js';
 import { gps, quer, larga, gpsVivo } from './gps.js';
 import { leSondas, analisaSondas } from './vigias.js';
@@ -597,6 +597,150 @@ function itensCarro(S, outro) {
   return o;
 }
 
+/* ---------- VANOS: quanto ar entra em cada volta, abaixo e acima de 3.000 rpm ---------- */
+/** am: [[segundos, 'r' ou 'maf', valor]], na ordem em que chegaram. As duas leituras não vêm juntas: a rotação de cada
+    medida de ar sai da reta entre as vizinhas. Tudo em % do que entra entre 3.250 e 4.250 rpm, então altitude, calor e
+    sensor de ar descalibrado não mudam o resultado. Devolve { c: [[rpm, %]], q, salto } ou null. */
+export function enchimento(am) {
+  const R = am.filter(x => x[1] === 'r'),
+    B = {};
+  for (const [t, k, m] of am) {
+    if (k !== 'maf') continue;
+    const i = R.findIndex(x => x[0] >= t);
+    if (i < 1) continue;
+    const a = R[i - 1],
+      b = R[i],
+      r = a[2] + ((b[2] - a[2]) * (t - a[0])) / (b[0] - a[0] || 1),
+      q = Math.round(r / 250) * 250;
+    (B[q] = B[q] || []).push((m * 60) / r);
+  }
+  const c = Object.keys(B)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map(r => [r, media(B[r])]),
+    f = (a, b) => media(c.filter(x => x[0] >= a && x[0] <= b).map(x => x[1])),
+    alto = f(3250, 4250),
+    baixo = f(2000, 2750),
+    antes = f(2500, 2750),
+    depois = f(3000, 3500);
+  if (alto == null || baixo == null || c.length < 6) return null;
+  return {
+    c: c.map(([r, x]) => [r, +((x / alto) * 100).toFixed(1)]),
+    q: (baixo / alto) * 100,
+    salto: antes == null || depois == null ? 0 : ((depois - antes) / alto) * 100,
+  };
+}
+async function vanos(R) {
+  /* acabou de conectar: a temperatura leva uns segundos para chegar */
+  R.passo('Um instante', 'Vendo se o motor está quente.', { prog: 0.02 });
+  for (let i = 0; i < 40 && le('agua') == null; i++) await R.dorme(250);
+  if ((le('agua') || 0) < 75 && !ehDemo())
+    throw new Parou('O motor ainda está frio. Rode até a água passar de 75 °C e comece de novo.');
+  const am = [];
+  let grava = false,
+    D = null;
+  const solta = ouve('dado', k => {
+    if (grava && (k === 'r' || k === 'maf')) am.push([performance.now() / 1000, k, le(k)]);
+  });
+  try {
+    for (let n = 0; n < 3 && !D; n++) {
+      rodizio.so = ['r', 'v', 'r', 'acel'];
+      R.passo(n ? 'Vamos de novo' : 'Rode abaixo de 1.800 rpm', 'Em 2ª ou 3ª marcha, numa reta livre.', {
+        demo: { puxa: 0 },
+        prog: 0.1,
+      });
+      let ok = 0;
+      while (ok < 5) {
+        await R.dorme(250);
+        const r = le('r') || 0,
+          v = le('v') || 0;
+        ok = r > 1000 && r < 1950 && v > 12 ? ok + 1 : 0;
+        R.mostra({
+          leitura: fx(r) + ' rpm',
+          nv: ok ? 'ok' : 'av',
+          nota: ok
+            ? 'Isso, segure aí.'
+            : v <= 12
+              ? 'Ande um pouco mais.'
+              : r >= 1950
+                ? 'Rotação alta. Passe uma marcha acima.'
+                : 'Acelere um pouco.',
+        });
+      }
+      rodizio.so = ['r', 'maf', 'r', 'maf', 'acel'];
+      R.passo('Pise fundo agora', 'Segure até 4.500 rpm e solte.', { demo: { puxa: 1 }, prog: 0.4 });
+      bip(1175, 0.15);
+      am.length = 0;
+      grava = true;
+      const t0 = performance.now();
+      let pisou = false,
+        topo = 0;
+      while (performance.now() - t0 < 22000) {
+        await R.dorme(100);
+        const r = le('r') || 0,
+          ac = le('acel');
+        if (!pisou && (ac == null || ac >= 68)) {
+          pisou = true;
+          /* o que veio antes do pé no fundo é meia carga: não vale */
+          am.splice(0, Math.max(0, am.length - 1));
+        }
+        topo = Math.max(topo, r);
+        R.mostra({
+          leitura: fx(r) + ' rpm',
+          nv: pisou ? 'ok' : 'av',
+          nota: pisou ? 'Segure o pé no fundo.' : 'Pise até o fim.',
+          prog: 0.4 + 0.55 * limita((r - 1500) / 3100, 0, 1),
+        });
+        if (r >= 4600 || (pisou && ac != null && ac < 50)) break;
+        if (!pisou && performance.now() - t0 > 9000) break;
+      }
+      grava = false;
+      D = topo >= 4000 ? enchimento(am) : null;
+      if (!D && n < 2) {
+        fala('Foi curta demais', true);
+        R.mostra({ nota: 'Foi curta demais. Segure até 4.500 rpm.', nv: 'av' });
+        await R.dorme(2500);
+      }
+    }
+  } finally {
+    grava = false;
+    rodizio.so = null;
+    solta();
+  }
+  if (!D) throw new Parou('Não deu para medir. Precisa de uma acelerada só, com o pé no fundo, de 1.800 a 4.500 rpm.');
+  const o = [],
+    q = Math.round(D.q),
+    antes = ler('guiados', []).find(x => x.tipo === 'va' && x.q != null);
+  o.push(
+    item(
+      q >= 86 ? 'ok' : q >= 78 ? 'av' : 'al',
+      `Abaixo de 3.000 rpm entra ${q}% do ar que entra acima`,
+      q >= 86
+        ? 'O motor enche bem desde baixo. Sem sinal de vedação gasta no VANOS.'
+        : q >= 78
+          ? 'Um pouco fraco embaixo. Repita outro dia, no mesmo lugar: se cair com o tempo, pode ser a vedação do VANOS começando a gastar.'
+          : 'Fraco embaixo e forte em cima é o padrão de vedação gasta no VANOS. Confirme na oficina: ar falso também tira força em baixa.',
+    ),
+  );
+  if (D.salto >= 10)
+    o.push(
+      item(
+        'av',
+        `Salto de ${fx(D.salto)}% perto de 3.000 rpm`,
+        'O motor acorda de repente nesse giro. É outro sinal comum do VANOS com a vedação gasta.',
+      ),
+    );
+  if (antes)
+    o.push(
+      item(
+        q >= Math.round(antes.q) - 4 ? 'ok' : 'av',
+        `Da última vez eram ${fx(antes.q)}%`,
+        q >= Math.round(antes.q) - 4 ? 'Sem mudança importante.' : 'Caiu desde a última medição.',
+      ),
+    );
+  return guarda('va', o, { q: D.q, c: D.c });
+}
+
 export const TESTES = {
   tc: {
     n: 'Teste no carro',
@@ -630,6 +774,16 @@ export const TESTES = {
     antes: ['Motor quente e carro parado.'],
     roda: sondas,
     vgate: 1,
+  },
+  va: {
+    n: 'VANOS',
+    d: 'Uma acelerada mostra se falta força abaixo de 3.000 rpm.',
+    antes: [
+      'Motor quente e uma reta livre, sem trânsito. Em 2ª marcha não passa de 70 km/h.',
+      'Respeite o limite da via. A voz guia: não olhe para a tela.',
+      'No automático, use o modo manual e pare antes do fim do pedal, para ele não reduzir.',
+    ],
+    roda: vanos,
   },
 };
 export const ultimoTeste = t => ler('guiados', []).find(x => x.tipo === t) || null;

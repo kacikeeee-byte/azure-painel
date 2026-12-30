@@ -318,3 +318,198 @@ test('pé parado ao reconectar não é corte de combustível; pé solto é', asy
   assert.equal(emCorte(), false);
   E.esquece();
 });
+test('tanque: o número do painel do carro vira litros', async () => {
+  const { litrosDoPainel } = await import('../src/carro/viagem.js');
+  for (const [t, l] of [
+    ['0439', 43.9],
+    ['0652+', 65.2],
+    ['237415', 65.2],
+    ['43,9', 43.9],
+    ['055', 5.5],
+    ['43', 43],
+    ['', null],
+    ['abc', null],
+  ])
+    assert.equal(litrosDoPainel(t), l, t);
+});
+test('tanque: vale o que for mais novo, sem descontar o que a viagem gastou antes', async () => {
+  const { bordo } = await import('../src/carro/viagem.js');
+  const d = 1.7e12,
+    H = 36e5,
+    poe = (k, v) => localStorage.setItem('azp_' + k, JSON.stringify(v));
+  poe('abast', [{ d, l: 50, km: 1000, cheio: true }]);
+  poe('viagens', [
+    { d: d + 5 * H, dist: 30, litros: 4 },
+    { d: d + 2 * H, dist: 80, litros: 8 },
+  ]);
+  assert.equal(Math.round(bordo().resta), 51);
+  /* leu 40 litros no meio da segunda viagem, quando ela já tinha gasto 1 */
+  poe('tanqueReal', { d: d + 5.5 * H, l: 40, v: d + 5 * H, la: 1 });
+  assert.equal(Math.round(bordo().resta * 10) / 10, 37);
+  /* pôs 10 litros sem encher */
+  poe('abast', [
+    { d, l: 50, km: 1000, cheio: true },
+    { d: d + 6 * H, l: 10, km: 1110, cheio: false },
+  ]);
+  assert.equal(Math.round(bordo().resta * 10) / 10, 47);
+  /* encheu depois: a leitura antiga não vale mais */
+  poe('abast', [{ d: d + 9 * H, l: 50, km: 1200, cheio: true }]);
+  assert.equal(bordo().resta, 63);
+  for (const k of ['abast', 'viagens', 'tanqueReal']) localStorage.removeItem('azp_' + k);
+});
+test('revisões: vencem pelo que chegar antes, quilômetros, gasolina ou tempo', async () => {
+  const { aj } = await import('../src/nucleo/armazem.js'),
+    { revisoes, textoRevisao, vencidas, acertaLitros } = await import('../src/carro/viagem.js'),
+    guarda = { ...aj },
+    MES = 30.44 * 864e5,
+    agora = Date.now();
+  for (const k of ['abast', 'viagens']) localStorage.removeItem('azp_' + k);
+  Object.assign(aj, { odo: { km: 100000, base: 4000 }, kmApp: 4000, lApp: 700 });
+  const uma = m => {
+    aj.manut = [{ n: 'Óleo', i: 10000, u: 96000, ...m }];
+    return revisoes(agora)[0];
+  };
+  /* só quilômetros */
+  let r = uma({});
+  assert.equal(r.por, 'km');
+  assert.equal(textoRevisao(r), 'faltam 6.000 km');
+  /* 4.000 km com 700 litros: cidade. O limite de 1.000 litros chega antes */
+  r = uma({ gas: 1, uk: 0, ul: 0 });
+  assert.equal(r.por, 'gas');
+  assert.ok(Math.abs(r.f - 0.3) < 0.001);
+  /* metade da distância foi com o app desligado: os litros dobram, e venceu */
+  aj.odo = { km: 104000, base: 4000 };
+  r = uma({ gas: 1, uk: 0, ul: 0 });
+  assert.ok(Math.abs(r.l - 1400) < 1 && r.f < 0 && r.st === 'al');
+  assert.equal(vencidas().length, 1);
+  /* sem saber os litros, usa o consumo médio do carro */
+  aj.odo = { km: 100000, base: 4000 };
+  r = uma({ gas: 1 });
+  const gas = x => x.contas.find(c => c.por === 'gas').l;
+  assert.ok(Math.abs(gas(r) - 400) < 1);
+  /* litros lidos no painel do carro */
+  aj.manut = [{ n: 'Óleo', i: 10000, u: 96000, gas: 1 }];
+  acertaLitros(aj.manut[0], 520);
+  assert.ok(Math.abs(gas(revisoes(agora)[0]) - 520) < 1);
+  /* tempo */
+  r = uma({ m: 12, ud: agora - 11.6 * MES });
+  assert.equal(r.por, 'tempo');
+  assert.equal(r.st, 'av');
+  assert.equal(textoRevisao(r), 'faltam 12 dias');
+  assert.equal(textoRevisao(uma({ m: 12, ud: agora - 15 * MES })), 'venceu há 3 meses');
+  assert.equal(textoRevisao(uma({ u: null })), 'sem data');
+  Object.assign(aj, guarda);
+});
+test('nota de economia: viagem firme quase não perde; freada, parada e velocidade contam', async () => {
+  const { Medidor, novaEco, economia } = await import('../src/carro/economia.js');
+  /* roda uma lista de [segundos, km/h no fim, litros por segundo, rpm, pedal] */
+  const roda = L => {
+    const ec = novaEco(),
+      M = new Medidor(ec);
+    let t = 0,
+      v = L[0][1],
+      dist = 0,
+      litros = 0;
+    for (const [s, fim, q, r = 2200, acel = 20] of L) {
+      const v0 = v;
+      for (let i = 1; i <= s * 4; i++) {
+        t += 0.25;
+        v = v0 + ((fim - v0) * i) / (s * 4);
+        M.passo({ t, dt: 0.25, v, r, acel, q, agua: 90, massa: 1530 });
+        dist += (v * 0.25) / 3600;
+        litros += q * 0.25;
+      }
+    }
+    return { ec, dist, litros, e: economia({ ec, dist, litros }) };
+  };
+  const firme = roda([[600, 80, 0.0022]]);
+  assert.ok(firme.e.nota >= 97, 'firme: ' + firme.e.nota);
+  /* freadas de 60 a 0 em 6 s: cada uma joga fora perto de 0,026 litro */
+  const cidade = roda(
+    Array.from({ length: 10 }, () => [
+      [12, 60, 0.004],
+      [20, 60, 0.0016],
+      [6, 0, 0],
+      [15, 0, 0.0003, 740, 0],
+    ]).flat(),
+  );
+  assert.equal(cidade.ec.nf, 10);
+  assert.ok(Math.abs(cidade.ec.fre / 10 - 0.026) < 0.004, 'por freada: ' + cidade.ec.fre / 10);
+  assert.equal(cidade.ec.par, 0, 'semáforo curto não conta');
+  assert.ok(cidade.e.nota < 60 && cidade.e.L[0].k === 'fre', 'cidade: ' + cidade.e.nota);
+  /* tirando o pé antes, a mesma parada não custa nada */
+  const leve = roda([
+    [60, 60, 0.0016],
+    [22, 0, 0],
+  ]);
+  assert.equal(leve.ec.nf, 0);
+  assert.equal(leve.ec.fre, 0);
+  /* 5 minutos parado: só o que passa de meio minuto */
+  const parado = roda([
+    [300, 0, 0.0004, 740, 0],
+    [200, 60, 0.0016],
+  ]);
+  assert.ok(Math.abs(parado.ec.par - 270 * 0.0004) < 0.015);
+  /* a 140, um terço do gasto é por passar de 110 */
+  const corre = roda([[600, 140, 0.0042]]);
+  assert.ok(corre.ec.vel / corre.litros > 0.2 && corre.ec.vel / corre.litros < 0.4);
+  assert.equal(economia({ dist: 0.5, litros: 0.1, ec: novaEco() }), null);
+  assert.equal(economia({ dist: 20, litros: 2 }), null, 'viagem antiga, sem a conta');
+});
+test('trajeto: cabe em pouco espaço, volta igual e esconde as pontas', async () => {
+  const { codifica, decodifica, enxuga, comprimento, semPontas } = await import('../src/carro/trajeto.js'),
+    { distancia } = await import('../src/nucleo/util.js');
+  /* 20 km com curvas, um ponto a cada 10 m, com 2 m de tremor do GPS */
+  const P = [];
+  for (let i = 0; i <= 2000; i++) {
+    const x = i * 10;
+    P.push([
+      -23.55 + (900 * Math.sin(x / 1400) + 2 * Math.sin(i * 2.3)) / 111320,
+      -46.63 + x / (111320 * Math.cos((23.55 * Math.PI) / 180)),
+      40 + 30 * Math.sin(x / 900),
+    ]);
+  }
+  const E = enxuga(P),
+    c = codifica(E),
+    D = decodifica(c);
+  assert.ok(JSON.stringify(c).length < 2500, 'tamanho: ' + JSON.stringify(c).length);
+  assert.equal(D.length, E.length);
+  D.forEach((q, i) => {
+    assert.ok(distancia(q, E[i]) < 1.2);
+    assert.ok(Math.abs(q[2] - E[i][2]) <= 1.6);
+  });
+  assert.ok(Math.abs(comprimento(D) / comprimento(P) - 1) < 0.05);
+  /* nenhum ponto original fica longe da linha guardada */
+  const longe = Math.max(...P.filter((_, i) => i % 7 === 0).map(q => Math.min(...D.map(d => distancia(q, d)))));
+  assert.ok(longe < 400, 'mais longe: ' + longe);
+  const S = semPontas(D);
+  assert.ok(distancia(S[0], P[0]) >= 330 && distancia(S[S.length - 1], P[P.length - 1]) >= 330);
+  assert.equal(semPontas(P.slice(0, 80)), null, 'viagem de 800 m não mostra o caminho');
+});
+test('VANOS: motor bom enche desde baixo; vedação gasta falta abaixo de 3.000 e salta', async () => {
+  const { enchimento } = await import('../src/carro/testes.js');
+  const puxa = f => {
+    const A = [];
+    for (let t = 0, i = 0; t < 9; t += 0.11, i++) {
+      const r = 1500 + 400 * t;
+      A.push(i % 2 ? [t, 'maf', (r / 1000) * 22 * f(r)] : [t, 'r', r]);
+    }
+    return enchimento(A);
+  };
+  const bom = puxa(r => 1 - 0.1 * Math.max(0, (3300 - r) / 1800));
+  assert.ok(bom.q > 90 && bom.salto < 6, `bom: ${bom.q}, ${bom.salto}`);
+  const ruim = puxa(r => (r < 2850 ? 0.75 : r > 3150 ? 1 : 0.75 + (0.25 * (r - 2850)) / 300));
+  assert.ok(ruim.q < 78 && ruim.salto > 12, `ruim: ${ruim.q}, ${ruim.salto}`);
+  /* altitude e sensor descalibrado mudam tudo por igual: o resultado é o mesmo */
+  const serra = puxa(r => 0.7 * (1 - 0.1 * Math.max(0, (3300 - r) / 1800)));
+  assert.ok(Math.abs(serra.q - bom.q) < 0.5);
+  assert.equal(enchimento([[0, 'r', 1500]]), null);
+});
+test('código novo: só o que a última leitura não tinha', async () => {
+  const { codigosNovos } = await import('../src/carro/falhas.js');
+  const a = { c: ['P0174'], pend: ['P0171'] };
+  assert.deepEqual(codigosNovos(a, { c: ['P0174'], pend: ['P0171'] }), { c: [], pend: [] });
+  assert.deepEqual(codigosNovos(a, { c: ['P0174', 'P0302'], pend: [] }), { c: ['P0302'], pend: [] });
+  assert.deepEqual(codigosNovos(a, { c: ['P0174', 'P0171'], pend: [] }).c, ['P0171'], 'pendente que virou gravado');
+  assert.deepEqual(codigosNovos(null, { c: ['P0174'], pend: [] }).c, ['P0174']);
+});

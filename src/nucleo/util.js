@@ -26,7 +26,7 @@ export const milhar = x => (x == null || !isFinite(x) ? '—' : Math.round(x).to
 export const real = x =>
   x == null || !isFinite(x)
     ? '—'
-    : 'R$ ' + x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    : 'R$\u00a0' + x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const d2 = n => String(n).padStart(2, '0');
 export const hora = d => {
@@ -52,6 +52,8 @@ export const quando = d => {
     hora(x)
   );
 };
+/** Das 19h às 6h. */
+export const deNoite = (h = new Date().getHours()) => h >= 19 || h < 6;
 export const maiuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 export const dura = s => {
   s = Math.round(s);

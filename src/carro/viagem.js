@@ -2,9 +2,10 @@
 import { ouve, emite } from '../nucleo/eventos.js';
 import { aj, ler, guardar, apagar } from '../nucleo/armazem.js';
 import { le, ligado, ehDemo, con } from '../nucleo/estado.js';
-import { vazao, acertoAtual, somaKm, odometro } from './motor.js';
+import { vazao, acertoAtual, somaKm, somaLitros, odometro } from './motor.js';
+import { Medidor, novaEco } from './economia.js';
 import { fala } from '../nucleo/voz.js';
-import { falado } from '../nucleo/util.js';
+import { falado, milhar } from '../nucleo/util.js';
 
 const nova = () => ({
   ini: Date.now(),
@@ -24,6 +25,7 @@ const nova = () => ({
   lt1: [0, 0],
   lt2: [0, 0],
   avisos: 0,
+  ec: novaEco(),
 });
 export let atual = null;
 /* A viagem em andamento é guardada de tempos em tempos: fechar o app ou travar o celular não a perde. */
@@ -39,6 +41,12 @@ addEventListener('pagehide', guardaAberta);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') guardaAberta();
 });
+let medidor = null,
+  aoFrear = () => {};
+/** Quem quer saber de cada freada forte (o trajeto marca no mapa). */
+export const quandoFrear = f => {
+  aoFrear = f;
+};
 let ant = 0,
   parado = 0,
   sumiu = 0,
@@ -94,9 +102,12 @@ ouve('quarto', t => {
   const q = vazao();
   if (q != null) {
     a.litros += q * dt;
+    if (!ehDemo()) somaLitros(q * dt);
     a.kmc += km;
     if (v <= 2) a.lpar += q * dt;
   }
+  if (!medidor || medidor.ec !== a.ec) medidor = new Medidor(a.ec, () => aoFrear());
+  medidor.passo({ t: t / 1000, dt, v, r, acel: le('acel'), q, agua: le('agua'), massa: aj.massa || 1530 });
   if (a.frio == null && le('agua') != null) a.frio = le('agua') < 50;
   if (Date.now() - salvou > 10000) guardaAberta();
   if (a.aqu == null && a.frio && le('agua') >= 80) a.aqu = (Date.now() - a.ini) / 60000;
@@ -159,6 +170,7 @@ function resume(a) {
     lt2: a.lt2[1] > 20 ? a.lt2[0] / a.lt2[1] : null,
     avisos: a.avisos,
     uso: a.uso,
+    ec: a.ec && Object.fromEntries(Object.entries(a.ec).map(([k, x]) => [k, +x.toFixed(4)])),
     preco: aj.preco || null,
   };
 }
@@ -191,6 +203,27 @@ export const apagaViagem = d =>
     ler('viagens', []).filter(v => v.d !== d),
   );
 
+/* ---------- tanque ---------- */
+/** O painel do carro mostra quatro algarismos sem a vírgula: "0439" são 43,9 litros. No 6.0 são seis, três de cada lado
+    do tanque: "237415" são 23,7 mais 41,5. */
+export function litrosDoPainel(t) {
+  const s = String(t ?? '').replace(/[^\d.,]/g, '');
+  if (!s) return null;
+  if (/^\d{6}$/.test(s)) return (+s.slice(0, 3) + +s.slice(3)) / 10;
+  const x = /[.,]/.test(s) ? parseFloat(s.replace(',', '.')) : s.length > 2 ? +s / 10 : +s;
+  return isFinite(x) ? x : null;
+}
+/* onde a viagem estava quando o tanque foi cheio ou lido: o que ela gastou antes disso não sai dele */
+const ponto = () => {
+  const a = ehDemo() ? null : atual || (aberta && Date.now() - aberta.salvo < RETOMA ? aberta : null);
+  return a ? { v: a.ini, la: a.litros } : {};
+};
+/** Litros lidos no painel do carro. Valem daqui para a frente, até o próximo tanque cheio ou a próxima leitura. */
+export function acertaTanque(l) {
+  guardar('tanqueReal', { d: Date.now(), l, ...ponto() });
+  emite('ajustes', 'tanque');
+}
+
 /* ---------- abastecimentos ---------- */
 /** Consumo real entre dois tanques cheios. */
 export function consumoReal(L = ler('abast', [])) {
@@ -209,7 +242,7 @@ export function consumoReal(L = ler('abast', [])) {
   return R;
 }
 export function abastece(e) {
-  guardar('abast', [...ler('abast', []), { d: Date.now(), ...e }].slice(-120));
+  guardar('abast', [...ler('abast', []), { d: Date.now(), ...ponto(), ...e }].slice(-120));
   if (e.p) aj.preco = e.p;
   emite('ajustes');
 }
@@ -224,14 +257,18 @@ export function bordo() {
   const tq = aj.tanque || 63,
     ab = [...ler('abast', [])].sort((a, b) => a.d - b.d),
     vs = ler('viagens', []),
-    cheio = [...ab].reverse().find(a => a.cheio);
+    cheio = [...ab].reverse().find(a => a.cheio),
+    real = ler('tanqueReal'),
+    /* a conta parte do que for mais novo: o último tanque cheio ou os litros lidos no painel do carro */
+    de = real && !(cheio && cheio.d > real.d) ? real : cheio && { ...cheio, l: tq };
   let resta = null;
-  if (cheio) {
-    const dep = ab.filter(a => a.d > cheio.d).reduce((s, a) => s + a.l, 0),
-      gasto =
-        vs.filter(v => v.d > cheio.d).reduce((s, v) => s + (v.litros || 0), 0) +
-        (atual && !ehDemo() ? atual.litros : 0);
-    resta = Math.max(0, Math.min(tq, tq - gasto + dep));
+  if (de) {
+    const dep = ab.filter(a => a.d > de.d).reduce((s, a) => s + a.l, 0),
+      gasto = [...vs, ...(atual && !ehDemo() ? [{ d: atual.ini, litros: atual.litros }] : [])].reduce(
+        (s, v) => s + (v.d > de.d ? v.litros || 0 : v.d === de.v ? Math.max(0, (v.litros || 0) - de.la) : 0),
+        0,
+      );
+    resta = Math.max(0, Math.min(tq, de.l - gasto + dep));
   }
   const cr = consumoReal(ab),
     kv = vs.filter(v => v.litros > 0.05 && v.dist > 2).slice(0, 15),
@@ -263,16 +300,69 @@ export function bordo() {
 }
 
 /* ---------- manutenção ---------- */
-export function revisoes() {
-  const o = odometro();
+/* O painel da E46 conta a revisão pela gasolina queimada, além da distância: cidade e pé fundo desgastam mais o óleo.
+   Um litro a cada 10 km é o uso médio; quem gasta mais chega ao limite de litros com menos quilômetros. */
+export const KM_POR_LITRO = 10;
+const MES = 30.44 * 864e5;
+/** Litros desde a última vez. O app só mede quando está conectado: o resto da distância entra na mesma proporção. */
+function litrosDesde(m, km, kml) {
+  const ka = m.uk == null ? 0 : (aj.kmApp || 0) - m.uk,
+    la = m.ul == null ? 0 : (aj.lApp || 0) - m.ul;
+  return ka >= 50 && la > 0 ? (la * km) / ka : km / kml;
+}
+/** Cada revisão com as contas que valem para ela. `f` é quanto resta, de 1 a 0 (negativo: venceu), pela que vence antes. */
+export function revisoes(agora = Date.now()) {
+  const o = odometro(),
+    kml = aj.manut.some(m => m.gas) ? bordo().kml || KM_POR_LITRO : KM_POR_LITRO;
   return aj.manut
     .map((m, i) => {
-      const falta = o != null && m.u != null ? m.i - (o - m.u) : null;
-      return { ...m, idx: i, falta, st: falta == null ? '' : falta < 0 ? 'al' : falta < 1000 ? 'av' : 'ok' };
+      const C = [],
+        km = o != null && m.u != null ? o - m.u : null;
+      if (km != null) {
+        C.push({ por: 'km', f: 1 - km / m.i, falta: m.i - km });
+        if (m.gas) {
+          const l = litrosDesde(m, km, kml),
+            lim = m.i / KM_POR_LITRO;
+          C.push({ por: 'gas', f: 1 - l / lim, falta: (lim - l) * kml, l, lim });
+        }
+      }
+      if (m.m && m.ud) {
+        const t = (agora - m.ud) / MES;
+        C.push({ por: 'tempo', f: 1 - t / m.m, falta: null, meses: m.m - t });
+      }
+      const p = C.reduce((a, b) => (a && a.f <= b.f ? a : b), null) || { por: '', f: null, falta: null },
+        perto = p.por === 'tempo' ? p.meses < 1 : p.falta < 1000;
+      return { ...m, idx: i, contas: C, ...p, st: p.f == null ? '' : p.f < 0 ? 'al' : perto ? 'av' : 'ok' };
     })
-    .sort((a, b) => (a.falta ?? 9e9) - (b.falta ?? 9e9));
+    .sort((a, b) => (a.f ?? 9) - (b.f ?? 9));
 }
-export const vencidas = () => revisoes().filter(m => m.falta != null && m.falta < 0);
+export const vencidas = () => revisoes().filter(m => m.f != null && m.f < 0);
+const prazo = meses => {
+  const x = Math.abs(meses),
+    n = x < 1 ? Math.max(1, Math.round(x * 30.44)) : Math.round(x);
+  return x < 1 ? `${n} ${n > 1 ? 'dias' : 'dia'}` : `${n} ${n > 1 ? 'meses' : 'mês'}`;
+};
+/** "faltam 4.200 km", "venceu há 2 meses". */
+export const textoRevisao = m =>
+  m.f == null
+    ? 'sem data'
+    : `${m.f < 0 ? 'venceu há' : 'faltam'} ${m.por === 'tempo' ? prazo(m.meses) : milhar(Math.abs(m.falta)) + ' km'}`;
+/** Registra a revisão feita agora. */
+export function fezRevisao(i) {
+  Object.assign(aj.manut[i], {
+    u: Math.round(odometro()),
+    uk: aj.kmApp || 0,
+    ul: aj.lApp || 0,
+    ud: Date.now(),
+  });
+}
+/** Litros desde a última vez, lidos no painel do carro (teste 3.0): a conta passa a partir deles. */
+export function acertaLitros(m, l) {
+  const o = odometro();
+  if (o == null || m.u == null) return;
+  m.uk = (aj.kmApp || 0) - Math.max(50, o - m.u);
+  m.ul = (aj.lApp || 0) - l;
+}
 
 /* ---------- mistura ao longo das viagens ---------- */
 export function tendencia() {

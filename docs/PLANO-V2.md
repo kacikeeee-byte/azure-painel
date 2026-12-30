@@ -61,3 +61,14 @@ Abertura animada, temas anos 80 / LCD / âmbar, fundos de carbono/couro/alumíni
 - **Alerta grande** (`src/telas/faixa.js`): ocupa espaço próprio e a tela encolhe. Durante um teste guiado, entra na tela do teste.
 - **Caixa-preta** (`src/carro/caixa.js`): usa a memória das leituras, que passou de 3 para 4 minutos e meio.
 - **Cantos.** A escala dos Arcos encolhe só se fosse encostar na leitura do canto; `testes/tela.mjs` confere atropelo de textos em sete tamanhos de tela.
+
+## 2.2 (30/12/2026)
+
+- **Tanque pelo painel** (`src/telas/tanque.js`). O Vgate não alcança o painel de instrumentos, mas a pessoa sim: o teste 6.1 do menu escondido mostra os litros ("0439" = 43,9). `bordo()` parte do que for mais novo, tanque cheio ou leitura, e desconta o que a viagem gastou depois dela. O painel simples da E46 destrava no teste 19, apertando em L-OFF; a soma dos cinco últimos números do chassi é do painel alto (E39, E38) e aparece só como alternativa.
+- **Código de falha novo** (`src/carro/vigias.js`). Contagem (0101) a cada minuto; leitura inteira 20 s depois de conectar, a cada 5 minutos ou quando a contagem muda. Compara com a última leitura guardada. Central que não responde: para de perguntar até reconectar. Não roda em teste guiado, medição, cabo ou demonstração.
+- **Revisões** (`revisoes()` em `src/carro/viagem.js`). Vence pela conta que chegar antes: quilômetros, gasolina (1 litro a cada 10 km do intervalo) ou meses. O app só mede litros conectado, então o resto da distância entra na mesma proporção; os litros do teste 3.0 do painel corrigem a conta.
+- **Modo silencioso.** Só vale com a barra escondida (`body.imerso`). O número da velocidade é o do relógio grande, aumentado; os outros relógios ficam montados e apagados, e a classe `av`/`al` acende cada um. O conta-giros acorda perto da faixa de troca e no giro alto.
+- **Trajeto e imagem** (`src/carro/trajeto.js`, `src/telas/caminho.js`, `src/telas/cartao.js`). Linha codificada como polilinha com velocidade junto, enxugada a 4 m: uma viagem de 23 km ocupa poucos KB. A imagem é desenhada no aparelho e corta 400 m de cada ponta.
+- **Nota de economia** (`src/carro/economia.js`). Litros que dava para poupar, por motivo: freada (5 km/h por segundo ou mais), parado além de 30 s, acima de 110 km/h, giro alto com pé leve, pé no fundo. É física com a massa do carro, não comparação com outros motoristas.
+- **VANOS** (`enchimento()` em `src/carro/testes.js`). Ar por volta entre 2.000 e 2.750 rpm sobre 3.250 a 4.250 rpm, pé no fundo. Vedação gasta não segura a posição em baixa e o ar salta perto de 3.000. Os cortes (86% e 78%) são estimativas e ainda precisam de um carro de verdade.
+- **Coluna central.** A folga em tela larga passou dos blocos para a página: margem própria de um bloco tirava ele do alinhamento.

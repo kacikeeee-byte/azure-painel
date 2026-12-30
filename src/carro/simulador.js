@@ -81,6 +81,17 @@ class CarroSim {
       this.maf = this.r * 0.0053;
       return;
     }
+    if (o && o.puxa != null) {
+      /* teste do VANOS: rotação baixa em 2ª e, quando pede, pé no fundo */
+      const fundo = o.puxa && this.pedal > 60;
+      this.m = 2;
+      this.pedal += ((o.puxa ? 96 : 16) - this.pedal) * dt * 8;
+      this.r = fundo ? Math.min(5200, this.r + 560 * dt) : this.r + (1550 - this.r) * Math.min(1, dt * 3);
+      this.v = (this.r / 1000) * SIM_K[1];
+      this.carga = fundo ? 94 : 28;
+      this.maf = (this.r / 1000) * (fundo ? 22.4 * (1 - 0.11 * Math.max(0, (3200 - this.r) / 1700)) : 7);
+      return;
+    }
     /* volta de 64 s: sai, acelera forte, cruza, retoma, freia e para */
     const f = ((agora - this.t0) / 1000) % 64;
     const alvo = f < 4 ? 0 : f < 22 ? 128 : f < 38 ? 92 : f < 46 ? 122 : f < 58 ? 0 : 0;

@@ -5,6 +5,7 @@ import { CANAIS } from '../../carro/canais.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 import { imagem } from '../temas.js';
 import { Trilha, Mola, COR, apagado, vermelhoApagado } from './anel.js';
+import { giroAcorda } from './relogio.js';
 
 const G = Math.PI / 180;
 const arcoPos = (cx, cy, r, a1, a2) => {
@@ -224,6 +225,8 @@ export class Largo {
         const x = le(k);
         this.t1(k, x == null ? '—' : fx(x, CANAIS[k].d) + ' ' + CANAIS[k].u);
       }
+      if (r >= giroAcorda()) this.vivoAte = agora + 3000;
+      this.el.classList.toggle('vivo', agora < (this.vivoAte || 0));
       const tr = r != null && r >= giroTroca();
       if (tr !== this.troca) {
         this.troca = tr;

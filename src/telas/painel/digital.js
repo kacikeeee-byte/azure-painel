@@ -5,6 +5,7 @@ import { le, nivel, normalAgora, foraDoNormal } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 import { leitura } from './leitura.js';
+import { giroAcorda } from './relogio.js';
 
 const N = 24;
 /** Fila de luzes de troca: enche nos 2.400 rpm antes do ponto e pisca ao chegar nele. */
@@ -99,6 +100,8 @@ export class Digital {
       const v = texto(e.dataset.k);
       if (e.textContent !== v) e.textContent = v;
     }
+    if ((le('r') || 0) >= giroAcorda()) this.vivoAte = agora + 3000;
+    this.el.classList.toggle('vivo', agora < (this.vivoAte || 0));
     const rr = (le('r') || 0) >= vermelho();
     if (rr !== this.rr) {
       this.rr = rr;

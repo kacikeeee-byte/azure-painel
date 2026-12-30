@@ -7,7 +7,7 @@ import { saude, corNota } from './saude.js';
 import { descreve, dica } from './falhas.js';
 import { avisos, notaBat } from './vigias.js';
 import { odometro } from './motor.js';
-import { revisoes, tendencia, custo } from './viagem.js';
+import { revisoes, textoRevisao, tendencia, custo } from './viagem.js';
 import { TESTES, ultimoTeste } from './testes.js';
 import { TIPOS, melhorDe } from './medidas.js';
 
@@ -87,7 +87,7 @@ function partes() {
       }),
     );
   }
-  for (const k of ['ck', 'pt', 'so', 'tc']) {
+  for (const k of ['ck', 'pt', 'so', 'va', 'tc']) {
     const t = ultimoTeste(k);
     if (t)
       sec(
@@ -165,13 +165,13 @@ function partes() {
         st: Math.abs(af.e) < 5 ? 'ok' : 'av',
       },
     ]);
-  const rv = revisoes().filter(m => m.falta != null);
+  const rv = revisoes().filter(m => m.f != null);
   if (rv.length)
     sec(
       'Manutenção',
       rv.map(m => ({
         n: m.n,
-        v: m.falta < 0 ? `vencida há ${milhar(-m.falta)} km` : `faltam ${milhar(m.falta)} km`,
+        v: textoRevisao(m),
         st: m.st,
       })),
     );

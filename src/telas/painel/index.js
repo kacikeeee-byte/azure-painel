@@ -1,6 +1,6 @@
 /* A tela do painel: páginas (relógios, digital, foco, mapa), estado da conexão e o laço de desenho.
    Um laço só, que dorme quando nada se mexe. */
-import { $, limita, fx, milhar, hora, esc } from '../../nucleo/util.js';
+import { $, limita, fx, milhar, hora, esc, deNoite } from '../../nucleo/util.js';
 import { ouve, emite } from '../../nucleo/eventos.js';
 import { aj, salvaAj, EH_E46, PERFIL } from '../../nucleo/armazem.js';
 import { con, ehDemo } from '../../nucleo/estado.js';
@@ -23,7 +23,7 @@ import { gravando, comeca, para, tempoGravado } from '../../carro/gravador.js';
 import { cronometro, copiaTexto } from '../../nucleo/util.js';
 import { tela, atual, ir } from '../rotas.js';
 import { icone } from '../icones.js';
-import { acao, botao, diz, folhaAberta } from '../ui.js';
+import { acao, botao, diz, folhaAberta, mudaAj } from '../ui.js';
 import { tema } from '../temas.js';
 import { Grande, Pequeno } from './relogio.js';
 import { Largo } from './largo.js';
@@ -93,6 +93,23 @@ ouve('entrou', calado => {
 /** Espelha a página Foco para refletir no para-brisa, só com leituras ao vivo. */
 const espelha = () =>
   document.body.classList.toggle('hud', montado && pg === 'foco' && !!aj.hud && con.estado === 'on');
+/* Modo silencioso, como o Night Panel da Saab: só a velocidade acesa, e cada relógio volta quando sai do normal.
+   Vale com a barra de baixo escondida: tocar na tela mostra tudo por alguns segundos. */
+let dispensa = false; /* desligado à mão numa noite em que ele liga sozinho */
+const automatico = () => aj.silencio === 'noite' && deNoite();
+const podeCalar = () => montado && con.estado === 'on' && (pg === 'relogios' || pg === 'digital');
+const calado = () => podeCalar() && (aj.silencio === 1 || (automatico() && !dispensa));
+function cala() {
+  const p = $('.painel'),
+    b = $('#lua');
+  if (!p) return;
+  if (!deNoite()) dispensa = false;
+  const c = calado();
+  p.classList.toggle('quieto', c);
+  Grande.calado = c && document.body.classList.contains('imerso');
+  b.hidden = !podeCalar();
+  b.setAttribute('aria-pressed', c);
+}
 const leituraDe = l => (aj.troca || {})[l] || l;
 function clima() {
   const t = tema(),
@@ -141,6 +158,9 @@ function monta() {
           new Grande(pal, { canal: 'v', centro: 'v', ...(tanque() ? { pe: 'tq', vao: 'tq' } : { pe: 'km' }), ...c }),
           new Grande(pal, { canal: 'r', centro: 'g', pe: 'med', vao: 'med', ...c }),
         ];
+    /* no modo silencioso sobra só o número da velocidade, que fica no primeiro */
+    pecas[0].el.classList.add('qv');
+    pecas[r ? 0 : 1].acorda = true;
     for (const l of LUGARES) pecas.push(new Pequeno(pal, { lugar: l, canal: leituraDe(l), ...c }));
     if (r) pecas.push(new Cantos(pal, ['p0', 'p1']));
     pal.insertAdjacentHTML('beforeend', '<div class="regua" aria-hidden="true"></div>');
@@ -153,6 +173,7 @@ function monta() {
         : ['r', 'v', 'med', ...LUGARES.map(leituraDe), ...(r ? pecas[7].canais() : [])];
   rodizio.visiveis = comBase(vis);
   document.querySelectorAll('.pontos button').forEach(b => b.setAttribute('aria-current', b.dataset.d === pg));
+  cala();
   arruma();
 }
 function arruma() {
@@ -208,6 +229,9 @@ function arruma() {
       x0 = (w - lm) / 2,
       y1 = y0 + D + g + (cabe ? folga * 0.4 : 0);
     pecas[0].poe({ x: (w - D) / 2, y: y0, d: D });
+    /* no modo silencioso o número cresce até ocupar a largura, sem encostar nos relógios pequenos */
+    const cr = limita(Math.min((w * 0.8) / (D * 0.3), (y1 - 16) / (D * 0.215)), 1.2, 3);
+    quieta(pecas[0].el, cr, Math.min(h * 0.42, y1 - 10 - D * 0.12 * cr) - y0 - D * 0.7);
     for (let i = 0; i < 6; i++)
       pecas[i + 1].poe({ x: x0 + (i % 3) * (m + g), y: y1 + Math.floor(i / 3) * (m + g), d: m });
     const lado = Math.max(2, (w - D) / 2 - 10) + 'px',
@@ -228,6 +252,7 @@ function arruma() {
       ym = Math.max(0, (h - 3 * m - 2 * g) / 2),
       dx = Math.min(g / 2 + (larg - g - 2 * D) * 0.18, 40);
     pecas[0].poe({ x: cx - dx - D, y, d: D });
+    quieta(pecas[0].el, 2.3, -D * 0.19);
     pecas[1].poe({ x: cx + dx, y, d: D });
     for (let i = 0; i < 6; i++) {
       const e = i < 3,
@@ -251,6 +276,11 @@ function arruma() {
     });
   regua();
   agenda();
+}
+/** Quanto o número da velocidade cresce e sobe no modo silencioso. */
+function quieta(e, escala, sobe) {
+  e.style.setProperty('--qs', escala.toFixed(2));
+  e.style.setProperty('--qy', sobe.toFixed(1) + 'px');
 }
 function regua() {
   const e = $('.regua');
@@ -423,6 +453,7 @@ function mostraBarra() {
   toque = Date.now();
   if (document.body.classList.contains('imerso')) {
     document.body.classList.remove('imerso');
+    cala();
     requestAnimationFrame(() => mede(true));
     return true;
   }
@@ -431,9 +462,11 @@ function mostraBarra() {
 ouve('segundo', () => {
   if (!montado) return;
   cabeca();
+  cala();
   regua();
   if (podeSumir() && Date.now() - toque > 6000 && !document.body.classList.contains('imerso')) {
     document.body.classList.add('imerso');
+    cala();
     requestAnimationFrame(() => mede(true));
   } else if (!podeSumir() && document.body.classList.contains('imerso')) mostraBarra();
 });
@@ -537,6 +570,15 @@ acao({
   cabo: () => ligaCabo(),
   desliga: () => desliga(),
   pagina: (e, d) => vaiPagina(d),
+  cala: () => {
+    const c = calado();
+    if (automatico()) dispensa = c;
+    else mudaAj('silencio', c ? 0 : 1);
+    cala();
+    /* ligou: já some, sem esperar os 6 segundos */
+    if (!c) toque = 0;
+    diz(c ? 'Painel inteiro de volta.' : 'Modo silencioso. Toque na tela para ver tudo.', 3500);
+  },
   copiaEnd: async () =>
     diz((await copiaTexto(location.href.split('#')[0])) ? 'Endereço copiado. Cole no Bluefy.' : 'Não consegui copiar.'),
   copiaReg: async () =>
@@ -592,11 +634,13 @@ ouve('replay', R => {
 ouve('conexao', () => {
   cartaz();
   cabeca();
+  cala();
   espelha();
 });
 ouve('gravador', cabeca);
 ouve('aviso', cabeca);
 ouve('ajustes', k => {
+  if (montado && k === 'silencio') cala();
   if (
     montado &&
     ['tema', 'cor', 'agulha', 'estilo', 'claro', 'blocos', 'foco', 'troca', undefined].some(
@@ -612,16 +656,18 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
 tela('painel', {
   titulo: 'Painel',
   html: () =>
-    `<section class="painel"><header class="es"><button id="estado" data-ac="estadoToque"></button><button id="rec" data-ac="grava" hidden></button></header><div id="luzes"></div><div id="palco"></div><div id="cartaz" hidden></div><nav class="pontos" aria-label="Páginas do painel">${PAGINAS.map(([k, n]) => `<button data-ac="pagina" data-d="${k}" aria-label="${n}"><i></i></button>`).join('')}</nav></section>`,
+    `<section class="painel"><header class="es"><button id="estado" data-ac="estadoToque"></button><button id="lua" data-ac="cala" aria-label="Modo silencioso" hidden>${icone('lua')}</button><button id="rec" data-ac="grava" hidden></button></header><div id="luzes"></div><div id="palco"></div><div id="cartaz" hidden></div><nav class="pontos" aria-label="Páginas do painel">${PAGINAS.map(([k, n]) => `<button data-ac="pagina" data-d="${k}" aria-label="${n}"><i></i></button>`).join('')}</nav></section>`,
   depois: () => {
     montado = true;
     toque = Date.now();
     cartaz();
     cabeca();
     monta();
+    cala();
   },
   sai: () => {
     montado = false;
+    Grande.calado = false;
     for (const p of pecas) if (p.sai) p.sai();
     pecas = [];
     document.body.classList.remove('imerso', 'hud');

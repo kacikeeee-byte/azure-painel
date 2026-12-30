@@ -270,11 +270,10 @@ body.imerso #abas {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: calc(var(--st) + 8px) calc(20px + var(--sr)) calc(32px + var(--sb)) 20px;
-}
-.pagina > * {
-  max-width: 680px;
-  margin-inline: auto;
+  /* coluna de até 680 px no centro: a folga fica na página, para nenhum bloco sair do alinhamento */
+  --folga: calc((100% - 680px) / 2);
+  padding: calc(var(--st) + 8px) max(calc(20px + var(--sr)), var(--folga)) calc(32px + var(--sb))
+    max(20px, var(--folga));
 }
 .topo {
   display: flex;
@@ -360,6 +359,13 @@ button.ln:active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.lv small {
+  display: block;
+  color: var(--txt2);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.3;
+}
 .sg {
   width: 18px;
   height: 18px;
@@ -410,6 +416,7 @@ button.ln:active {
   color: var(--txt2);
 }
 .bts + .lista,
+.lista + .lista,
 .ds + .lista {
   margin-top: 24px;
 }
@@ -591,7 +598,7 @@ select {
 }
 .dois {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 12px;
 }
 input[type='range'] {
@@ -805,7 +812,7 @@ body.imerso .painel {
 #luzes {
   position: absolute;
   top: calc(var(--st) + 2px);
-  right: calc(var(--sr) + 52px);
+  right: calc(var(--sr) + 94px); /* à esquerda da lua e do botão de gravar */
   display: flex;
   gap: 4px;
   z-index: 3;
@@ -1265,6 +1272,89 @@ body:not(.ret) .regua span {
 }
 .lgb.al b {
   color: var(--al);
+}
+
+/* ---------- modo silencioso ---------- */
+/* só com a barra de baixo escondida: um toque na tela traz tudo de volta. As leituras continuam rodando por baixo. */
+#lua {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  height: 36px;
+  min-width: 36px;
+  color: var(--txt2);
+}
+#lua[aria-pressed='true'] {
+  color: var(--luz);
+}
+#lua:not([hidden]) + #rec {
+  margin-left: 0;
+}
+body:not(.ret) .painel[data-pg='relogios'] #lua {
+  margin-left: 0;
+}
+.quieto .rel > svg,
+.quieto .rel > canvas,
+.quieto .rel > img,
+.quieto .rel .ag,
+.quieto .pq .nm,
+.quieto .gr .n3,
+.quieto .gr:not(.qv) .nm,
+.quieto .ct,
+.quieto .regua,
+.quieto .es > *,
+.quieto .lg > svg,
+.quieto .lg > canvas,
+.quieto .lga,
+.quieto .lgm,
+.quieto .lgb,
+.quieto .dgt .g,
+.quieto .dgt .r,
+.quieto .lz,
+.quieto .bl {
+  transition: opacity 0.7s;
+}
+.quieto .gr.qv .nm,
+.quieto .lgc {
+  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.gr.qv .nm {
+  transform-origin: 50% 70%;
+}
+body.imerso .quieto .gr:not(.vivo) > svg,
+body.imerso .quieto .gr:not(.vivo) > canvas,
+body.imerso .quieto .gr:not(.vivo) .ag,
+body.imerso .quieto .gr:not(.vivo) .n3,
+body.imerso .quieto .gr:not(.vivo):not(.qv) .nm,
+body.imerso .quieto .pq:not(.av):not(.al) > svg,
+body.imerso .quieto .pq:not(.av):not(.al) > canvas,
+body.imerso .quieto .pq:not(.av):not(.al) > img,
+body.imerso .quieto .pq:not(.av):not(.al) .nm,
+body.imerso .quieto .ct:not(.av):not(.al),
+body.imerso .quieto .regua,
+body.imerso .quieto #estado,
+body.imerso .quieto #lua,
+body.imerso .quieto #rec:not(.on),
+body.imerso .quieto .lg:not(.vivo) > svg,
+body.imerso .quieto .lg:not(.vivo) > canvas,
+body.imerso .quieto .lg:not(.vivo) .lga,
+body.imerso .quieto .lg:not(.vivo) .lgm,
+body.imerso .quieto .lg:not(.vivo) .lgb:not(.av):not(.al),
+body.imerso .quieto .dg:not(.vivo) .lz,
+body.imerso .quieto .dg:not(.vivo) .dgt .g,
+body.imerso .quieto .dg:not(.vivo) .dgt .r,
+body.imerso .quieto .bl:not(.av):not(.al) {
+  opacity: 0;
+}
+body.imerso .quieto .gr.qv:not(.vivo) .nm {
+  transform: translateY(var(--qy, 0)) scale(var(--qs, 1));
+}
+body.imerso .quieto .lg:not(.vivo) .lgc {
+  transform: translate(-50%, calc(var(--u) * 70)) scale(1.3);
+}
+/* revisão vencida não é urgência: não acende de noite */
+body.imerso .quieto .lu[data-ir='carro/manutencao'] {
+  display: none;
 }
 
 /* desenho do tema dos dois lados da velocidade, só deitado */
@@ -2199,6 +2289,107 @@ html.noite #noite {
 }
 .pts b {
   color: var(--txt);
+}
+/* o que aparece no visor do carro */
+.lcd {
+  padding: 3px 7px 2px;
+  border-radius: 4px;
+  background: #1f0e02;
+  color: #ff9a3c;
+  font-size: 0.94em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.pts .lcd,
+.ds .lcd {
+  color: #ff9a3c;
+}
+.pts.lc li {
+  margin: 12px 0;
+}
+.tqc {
+  max-width: 420px;
+  margin-top: 26px;
+}
+.tqc output {
+  display: block;
+  min-height: 1.5em;
+  margin-top: 8px;
+  font-weight: 700;
+  font-size: 20px;
+}
+/* ---------- viagem ---------- */
+.mv {
+  position: relative;
+  height: min(58vw, 44vh, 380px);
+  min-height: 200px;
+  margin: 2px 0 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0c0e11;
+}
+.mv canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mv .ba {
+  filter: invert(1) hue-rotate(180deg) brightness(0.82) contrast(0.92) saturate(0.55);
+}
+.mv small {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  color: #c3cad1;
+  font-size: 11px;
+  text-shadow: 0 0 3px #000;
+}
+.mvl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 18px;
+  color: var(--txt2);
+  font-size: 14px;
+}
+.mvl span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mvl .fv i {
+  width: 54px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #39414a, var(--c) 60%, #fff);
+}
+html.claro .mvl .fv i {
+  background: linear-gradient(90deg, #39414a, var(--c) 60%, #cfe4fb);
+}
+.mvl .fr i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffb020;
+}
+.cta {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: #000;
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+label.bt input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 .icn {
   display: block;

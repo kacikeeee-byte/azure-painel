@@ -1,21 +1,23 @@
 /* Aba Carro: autonomia, viagens, abastecimentos, manutenção e bateria parada. */
-import { $, fx, esc, milhar, real, quando, dura, dia, sinal, enviaArquivo } from '../nucleo/util.js';
+import { $, fx, esc, milhar, real, quando, dura, dia } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { aj, ler, salvaAj, EH_E46, PERFIL } from '../nucleo/armazem.js';
 import {
   bordo,
   resumoAtual,
   custo,
-  apagaViagem,
   consumoReal,
   abastece,
   apagaAbast,
   revisoes,
+  textoRevisao,
+  fezRevisao,
+  acertaLitros,
 } from '../carro/viagem.js';
 import { odometro, acertaOdometro } from '../carro/motor.js';
 import { media } from '../carro/consumo.js';
 import { notaBat } from '../carro/vigias.js';
-import { tela, volta as sobe, abre } from './rotas.js';
+import { tela, abre } from './rotas.js';
 import {
   acao,
   botao,
@@ -49,7 +51,7 @@ function resumo() {
   const topo =
     b.aut != null
       ? `<div class="heroi"><div class="gd">${milhar(b.aut)}<small>km de autonomia</small></div>${segs(f, corte(f))}<p>Cerca de <b>${fx(b.resta)} de ${fx(b.tq)} litros</b>, fazendo ${fx(b.kml, 1)} km/l.</p></div>`
-      : `<div class="heroi"><h2>Autonomia</h2>${segs(0)}<p>${b.resta == null ? 'Registre um abastecimento com o tanque cheio. A partir dele o app calcula quanto falta para acabar.' : 'Falta rodar alguns quilômetros com o carro conectado para saber o consumo.'}</p></div>`;
+      : `<div class="heroi"><h2>Autonomia</h2>${segs(0)}<p>${b.resta == null ? (EH_E46 ? 'Leia os litros no painel do carro ou registre um tanque cheio. Daí para a frente o app faz a conta.' : 'Registre um abastecimento com o tanque cheio. A partir dele o app calcula quanto falta para acabar.') : 'Falta rodar alguns quilômetros com o carro conectado para saber o consumo.'}</p></div>`;
   const agora = a
     ? secao(
         'Viagem de agora',
@@ -57,7 +59,7 @@ function resumo() {
           ['Distância', fx(a.dist, 1), 'km'],
           ['Tempo', dura(a.dur)],
           ['Consumo', fx(a.kml, 1), 'km/l'],
-          custo(a) != null && ['Combustível', real(custo(a))],
+          custo(a) != null && ['Gasto', real(custo(a))],
         ]),
       )
     : '';
@@ -68,7 +70,7 @@ function resumo() {
           nums([
             ['Rodados', milhar(m.km), 'km'],
             m.kml && ['Média', fx(m.kml, 1), 'km/l'],
-            m.L > 0.2 && ['Combustível', fx(m.L), 'litros'],
+            m.L > 0.2 && ['Combustível', fx(m.L, m.L < 10 ? 1 : 0), 'litros'],
             m.custo != null && ['Gasto', real(m.custo)],
           ]),
         )
@@ -82,11 +84,11 @@ tela('carro', {
       vs = ler('viagens', []),
       cr = consumoReal(),
       rv = revisoes(),
-      p = rv.find(m => m.falta != null),
+      p = rv.find(m => m.f != null),
       bt = ler('batRep', [])[0],
       nb = bt && notaBat(bt.v),
       md = media();
-    return `<div id="cTopo">${r.topo}</div><div class="bts">${botao('Abasteci', 'abasteci', { tipo: 'pri', i: 'bomba' })}</div><div id="cAgora">${r.agora}</div>${r.mes}${secao(
+    return `<div id="cTopo">${r.topo}</div><div class="bts">${botao('Abasteci', 'abasteci', { tipo: 'pri', i: 'bomba' })}${EH_E46 ? botao('Ler tanque no painel', null, { ir: 'carro/tanque' }) : ''}</div><div id="cAgora">${r.agora}</div>${r.mes}${secao(
       '',
       lista([
         linha({
@@ -113,9 +115,9 @@ tela('carro', {
               ? 'informe o hodômetro'
               : !p
                 ? 'sem datas'
-                : p.falta < 0
+                : p.f < 0
                   ? 'vencida'
-                  : `em ${milhar(p.falta)} km`,
+                  : textoRevisao(p).replace('faltam', 'em'),
         }),
         linha({
           t: 'Bateria parada',
@@ -136,43 +138,6 @@ tela('carro', {
       if (a && a.innerHTML !== r.agora) a.innerHTML = r.agora;
       if (t && n % 10 === 0) t.innerHTML = r.topo;
     });
-  },
-});
-
-/* ---------- viagens ---------- */
-tela('carro/viagens', {
-  titulo: 'Viagens',
-  html: () => {
-    const v = ler('viagens', []);
-    if (!v.length)
-      return vazio(
-        'Nenhuma viagem ainda',
-        'Cada viagem é guardada sozinha: começa quando o motor liga e termina quando ele desliga.',
-      );
-    const km = v.reduce((s, x) => s + x.dist, 0),
-      L = v.reduce((s, x) => s + (x.litros || 0), 0);
-    return `${nums([['Total', milhar(km), 'km'], L > 1 && ['Média', fx(km / L, 1), 'km/l'], ['Maior', fx(Math.max(...v.map(x => x.dist)), 1), 'km']])}${lista(v.map(x => linha({ t: quando(x.d), d: `${fx(x.dist, 1)} km em ${dura(x.dur)}`, v: x.kml ? fx(x.kml, 1) + ' km/l' : '', ir: 'carro/viagem/' + x.d })))}<div class="bts">${botao('Exportar planilha', 'csvViagens', { i: 'envia' })}</div>`;
-  },
-});
-tela('carro/viagem', {
-  titulo: d => (ler('viagens', []).find(v => String(v.d) === d) ? quando(+d) : 'Viagem'),
-  html: d => {
-    const v = ler('viagens', []).find(x => String(x.d) === d);
-    if (!v) return vazio('Viagem apagada', 'Ela não está mais neste aparelho.');
-    const c = custo(v),
-      pq = v.dist > 0.1 && v.tmov > 5 ? v.dist / (v.tmov / 3600) : null,
-      u = v.uso || [],
-      porGiro = Array.from({ length: 7 }, (_, i) => u.slice(i * 4, i * 4 + 4).reduce((a, b) => a + b, 0)),
-      tot = porGiro.reduce((a, b) => a + b, 0),
-      mx = Math.max(...porGiro);
-    const mist = [
-      [1, v.lt1],
-      [2, v.lt2],
-    ].filter(x => x[1] != null);
-    return `${nums([['Distância', fx(v.dist, 1), 'km'], ['Tempo', dura(v.dur)], v.kml && ['Consumo', fx(v.kml, 1), 'km/l'], c != null && ['Combustível', real(c)], pq && ['Média andando', fx(pq), 'km/h'], ['Velocidade máxima', fx(v.vmax), 'km/h'], ['Rotação máxima', milhar(v.rmax), 'rpm'], v.litros > 0.05 && ['Gasto', fx(v.litros, 1), 'litros']])}
-      ${tot > 60 ? secao('Tempo em cada rotação', `<div class="bars">${porGiro.map((s, i) => `<div><span>${i ? i + ' mil' : 'até mil'}</span><i style="width:${((s / mx) * 100).toFixed(1)}%"></i><b>${s / tot >= 0.005 ? fx((s / tot) * 100) + '%' : ''}</b></div>`).join('')}</div>`) : ''}
-      ${secao('Motor', lista([v.aqu != null ? linha({ t: 'Aquecimento', d: 'Tempo até 80 °C', v: fx(v.aqu) + ' min', st: v.aqu > 13 ? 'av' : 'ok' }) : '', ...mist.map(([n, x]) => linha({ t: `Correção longa, banco ${n}`, d: 'Normal: de −10 a +10%', v: sinal(x, 1) + '%', st: Math.abs(x) > 10 ? 'av' : 'ok' })), linha({ t: 'Avisos na viagem', v: String(v.avisos || 0), st: v.avisos ? 'av' : 'ok' })]))}
-      <div class="bts">${botao('Apagar viagem', 'apagaViagem', { tipo: 'txt', dado: d })}</div>`;
   },
 });
 
@@ -224,6 +189,11 @@ acao({
   viraChave(e) {
     e.setAttribute('aria-checked', e.getAttribute('aria-checked') !== 'true');
   },
+  viraGas(e) {
+    const v = e.getAttribute('aria-checked') !== 'true';
+    e.setAttribute('aria-checked', v);
+    $('#rvLc').hidden = !v;
+  },
   salvaAbast() {
     const l = numero('abL'),
       p = numero('abP'),
@@ -265,50 +235,27 @@ acao({
       diz('Abastecimento apagado.');
     }
   },
-  async apagaViagem(e, d) {
-    if (await confirma('Apagar esta viagem?', 'Ela sai do histórico e da média do mês.', 'Apagar')) {
-      apagaViagem(+d);
-      sobe();
-      diz('Viagem apagada.');
-    }
-  },
-  async csvViagens() {
-    const n = x => (x == null ? '' : String(x).replace('.', ',')),
-      L = ler('viagens', []).map(v =>
-        [
-          new Date(v.d).toLocaleString('pt-BR'),
-          n(v.dist.toFixed(2)),
-          n((v.dur / 60).toFixed(1)),
-          n(Math.round(v.vmax)),
-          n(Math.round(v.rmax)),
-          n(v.litros ? v.litros.toFixed(2) : ''),
-          n(v.kml ? v.kml.toFixed(1) : ''),
-          n(custo(v) != null ? custo(v).toFixed(2) : ''),
-        ].join(';'),
-      );
-    await enviaArquivo(
-      'azure-viagens.csv',
-      '\ufeffData;Distância (km);Tempo (min);Velocidade máxima (km/h);Rotação máxima (rpm);Litros;km/l;Custo (R$)\n' +
-        L.join('\n'),
-      'text/csv',
-      'Viagens',
-    );
-  },
 });
 
 /* ---------- manutenção ---------- */
-const textoRev = m =>
-  m.falta == null ? 'sem data' : m.falta < 0 ? `venceu há ${milhar(-m.falta)} km` : `faltam ${milhar(m.falta)} km`;
+const POR = { gas: ', pela gasolina gasta', tempo: ', pelo tempo' };
+const cada = m => `A cada ${milhar(m.i)} km${m.m ? ` ou ${m.m} meses` : ''}`;
 tela('carro/manutencao', {
   titulo: 'Manutenção',
   html: () => {
     const o = odometro(),
       rv = revisoes();
     return `${lista([linha({ t: 'Hodômetro', d: o == null ? 'Necessário para contar as revisões' : 'Soma sozinho com o carro conectado', v: o == null ? 'informar' : milhar(o) + ' km', ac: 'mudaOdo' })])}
-      ${secao('Revisões', lista(rv.map(m => `<button class="ln rv" data-ac="verRev" data-d="${m.idx}"><span class="lt"><b>${esc(m.n)}</b><small>A cada ${milhar(m.i)} km${m.u != null ? `, última em ${milhar(m.u)}` : ''}</small>${m.falta != null ? segs(Math.max(0, m.falta) / m.i, m.st === 'ok' ? '' : m.st, 20).replace('sgs', 'sgs fino') : ''}</span><span class="lv${m.st === 'al' ? ' al-t' : m.st === 'av' ? ' av-t' : m.falta == null ? ' mut' : ''}">${textoRev(m)}</span></button>`)))}
+      ${secao('Revisões', lista(rv.map(m => `<button class="ln rv" data-ac="verRev" data-d="${m.idx}"><span class="lt"><b>${esc(m.n)}</b><small>${cada(m)}${m.u != null ? `, última em ${milhar(m.u)}` : ''}</small>${m.f != null ? segs(Math.max(0, m.f), m.st === 'ok' ? '' : m.st, 20).replace('sgs', 'sgs fino') : ''}</span><span class="lv${m.st === 'al' ? ' al-t' : m.st === 'av' ? ' av-t' : m.f == null ? ' mut' : ''}">${textoRevisao(m)}${POR[m.por] ? `<small>${POR[m.por].slice(2)}</small>` : ''}</span></button>`)))}
       <div class="bts">${botao('Nova revisão', 'novaRev', { i: 'mais' })}</div>`;
   },
 });
+const diaIso = t => {
+  const x = new Date(t);
+  return [x.getFullYear(), x.getMonth() + 1, x.getDate()].map(v => String(v).padStart(2, '0')).join('-');
+};
+const camposRev = m =>
+  `<div class="dois">${campo('rvU', 'Última vez, em km', { tipo: 'num', v: m.u ?? '' })}${campo('rvI', 'Repetir a cada, em km', { tipo: 'num', v: m.i ?? '', dica: '40000' })}</div><div class="dois">${campo('rvD', 'Última vez, no dia', { tipo: 'date', v: m.ud ? diaIso(m.ud) : '' })}${campo('rvM', 'Ou de meses em meses', { tipo: 'num', v: m.m ?? '', dica: 'opcional' })}</div><button class="ln" role="switch" aria-checked="${!!m.gas}" id="rvG" data-ac="viraGas"><span class="lt"><b>Contar também pela gasolina</b><small>Como o painel da E46: cidade e pé fundo vencem antes</small></span><i class="cv"></i></button><div id="rvLc"${m.gas ? '' : ' hidden'}>${campo('rvL', 'Litros gastos desde a última vez', { tipo: 'num', dica: 'opcional' })}<p class="ds">O painel do carro mostra esse número no teste 3.0 do menu escondido.</p></div>`;
 const refaz = () => {
   salvaAj();
   fechaFolha();
@@ -334,29 +281,36 @@ acao({
     diz('Hodômetro acertado.');
   },
   verRev(e, d) {
-    const m = aj.manut[+d];
+    const m = revisoes().find(x => x.idx === +d);
     if (!m) return;
-    const o = odometro();
+    const o = odometro(),
+      N = { km: 'Quilômetros', gas: 'Gasolina', tempo: 'Tempo' },
+      barra = c =>
+        `<div class="ln rv"><span class="lt"><b>${N[c.por]}</b>${segs(Math.max(0, c.f), c.f < 0 ? 'al' : c.f < 0.1 ? 'av' : '', 20).replace('sgs', 'sgs fino')}</span><span class="lv">${c.por === 'gas' ? `${fx(c.l)} de ${fx(c.lim)} litros` : textoRevisao({ ...c })}</span></div>`;
     folha(
       esc(m.n),
-      `<div class="bts" style="margin:0 0 8px">${botao(o != null ? `Fiz agora, em ${milhar(o)} km` : 'Informe o hodômetro primeiro', o != null ? 'fizRev' : 'mudaOdo', { tipo: 'pri', dado: d, i: 'certo' })}</div><div class="dois">${campo('rvU', 'Última vez, em km', { tipo: 'num', v: m.u ?? '' })}${campo('rvI', 'Repetir a cada, em km', { tipo: 'num', v: m.i })}</div>${campo('rvN', 'Nome', { v: m.n, max: 60 })}<div class="bts">${botao('Salvar', 'salvaRev', { dado: d })}${botao('Apagar', 'apagaRev', { tipo: 'txt', dado: d })}</div>`,
+      `<div class="bts" style="margin:0 0 8px">${botao(o != null ? `Fiz agora, em ${milhar(o)} km` : 'Informe o hodômetro primeiro', o != null ? 'fizRev' : 'mudaOdo', { tipo: 'pri', dado: d, i: 'certo' })}</div>${m.contas.length > 1 ? lista(m.contas.map(barra)) : ''}${camposRev(m)}${campo('rvN', 'Nome', { v: m.n, max: 60 })}<div class="bts">${botao('Salvar', 'salvaRev', { dado: d })}${botao('Apagar', 'apagaRev', { tipo: 'txt', dado: d })}</div>`,
     );
   },
   novaRev() {
     folha(
       'Nova revisão',
-      `${campo('rvN', 'O que é', { dica: 'Buchas da suspensão', max: 60 })}<div class="dois">${campo('rvI', 'Repetir a cada, em km', { tipo: 'num', dica: '40000' })}${campo('rvU', 'Última vez, em km', { tipo: 'num' })}</div><div class="bts">${botao('Salvar', 'salvaRev', { tipo: 'pri', dado: 'nova' })}</div>`,
+      `${campo('rvN', 'O que é', { dica: 'Buchas da suspensão', max: 60 })}${camposRev({})}<div class="bts">${botao('Salvar', 'salvaRev', { tipo: 'pri', dado: 'nova' })}</div>`,
     );
   },
   fizRev(e, d) {
-    aj.manut[+d].u = Math.round(odometro());
+    fezRevisao(+d);
     refaz();
     diz('Revisão registrada.');
   },
   salvaRev(e, d) {
     const n = $('#rvN').value.trim(),
       i = numero('rvI'),
-      u = numero('rvU');
+      u = numero('rvU'),
+      ms = numero('rvM'),
+      l = numero('rvL'),
+      dt = $('#rvD').value,
+      ud = dt ? new Date(dt + 'T12:00').getTime() : null;
     if (!n) {
       diz('Escreva o nome da revisão.');
       return;
@@ -365,8 +319,13 @@ acao({
       diz('Escreva de quantos em quantos km ela se repete.');
       return;
     }
-    if (d === 'nova') aj.manut.push({ n, i, u });
-    else Object.assign(aj.manut[+d], { n, i, u });
+    const m = d === 'nova' ? {} : aj.manut[+d];
+    /* mudou a última vez: a gasolina contada desde a anterior não vale mais */
+    if (m.u !== u) (delete m.uk, delete m.ul);
+    Object.assign(m, { n, i, u, m: ms > 0 ? Math.round(ms) : null, ud: ud || null });
+    m.gas = $('#rvG').getAttribute('aria-checked') === 'true' ? 1 : 0;
+    if (d === 'nova') aj.manut.push(m);
+    if (m.gas && l != null && l >= 0) acertaLitros(m, l);
     refaz();
     diz('Revisão salva.');
   },
@@ -417,14 +376,4 @@ tela('carro/bateria', {
     f();
     return ouve('ajustes', f);
   },
-});
-
-/* ---------- fim da viagem ---------- */
-ouve('viagem', v => {
-  if (v && !v.demo)
-    diz(
-      `Viagem de ${fx(v.dist, 1)} km em ${dura(v.dur)}.`,
-      9000,
-      botao('Ver', null, { ir: 'carro/viagem/' + v.d, tipo: 'txt' }),
-    );
 });

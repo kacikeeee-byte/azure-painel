@@ -18,9 +18,9 @@ Android e computador: Chrome ou Edge. No computador também funciona o **cabo K+
 
 | Aba | Conteúdo |
 |---|---|
-| Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa, com o consumo médio. Deslize para trocar; toque num relógio ou num canto para ver o gráfico e mudar a leitura |
-| Carro | Autonomia, consumo com medição que zera, viagens, abastecimentos, manutenção, bateria parada |
-| Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados (inclusive se o Vgate lê o nível do tanque), gravações, cabo, relatório para o mecânico |
+| Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa, com o consumo médio. Deslize para trocar; toque num relógio ou num canto para ver o gráfico e mudar a leitura. A lua liga o modo silencioso |
+| Carro | Autonomia com os litros lidos no painel do carro, consumo com medição que zera, viagens com mapa, nota de economia e imagem para compartilhar, abastecimentos, manutenção por quilômetros, gasolina e tempo, bateria parada |
+| Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados (inclusive o VANOS e se o Vgate lê o nível do tanque), gravações, cabo, relatório para o mecânico |
 | Desempenho | 0 a 100, 60 a 120, 100 a 0, 402 m, dinamômetro, voltas, força G |
 | Ajustes | Conexão, 16 temas com cor e ponteiro à escolha, painéis salvos, avisos, câmbio e combustível, cópia dos dados |
 
@@ -28,7 +28,13 @@ No conta-giros, os segmentos vermelhos descem até 4.500 rpm com o motor frio e 
 
 **Consumo.** O painel mostra a média: quilômetros divididos por litros desde que você zerou, em Carro, Consumo. Ela continua de uma viagem para outra e aparece depois de 1 km. O consumo imediato, que pula a cada pisada, só aparece se você escolher essa leitura para um lugar do painel. A conta usa o ar que entra no motor (MAF), o etanol da gasolina escolhida e o corte de combustível ao soltar o pedal. Com dois tanques cheios registrados, o app compara com a bomba e se corrige.
 
-**Avisos.** Quando algo sai do normal aparece uma faixa grande com o que fazer, em qualquer aba. O app guarda sozinho os 3 minutos antes e o minuto depois, em Diagnóstico, Gravações (as 12 mais recentes).
+**Avisos.** Quando algo sai do normal aparece uma faixa grande com o que fazer, em qualquer aba. O app guarda sozinho os 3 minutos antes e o minuto depois, em Diagnóstico, Gravações (as 12 mais recentes). Código de falha novo é avisado sozinho: o app confere a contagem da central a cada minuto.
+
+**Modo silencioso.** Com o carro conectado, toque na lua no alto do painel: fica só a velocidade. Cada relógio volta sozinho quando a leitura dele sai do normal, e o conta-giros volta em giro alto. Um toque na tela mostra tudo por alguns segundos.
+
+**Tanque.** A central do motor não informa o nível, mas o painel da E46 mostra os litros num menu escondido. Em Carro, Ler tanque no painel, o passo a passo e o campo para digitar o número.
+
+**Trajeto.** Desligado de fábrica. Ligue em Carro, Viagens, Guardar o trajeto. Usa o GPS durante a viagem e fica só no aparelho. Na imagem para compartilhar, 400 metros de cada ponta ficam de fora.
 
 ## Limites
 

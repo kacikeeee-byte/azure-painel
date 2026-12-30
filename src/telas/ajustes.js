@@ -187,6 +187,15 @@ tela('ajustes/aparencia', {
           ['nunca', 'Nunca'],
         ]),
       )}
+      ${secao(
+        'Modo silencioso',
+        opcoes('silencio', [
+          [0, 'Desligado'],
+          ['noite', 'À noite'],
+          [1, 'Sempre'],
+        ]),
+        'Só a velocidade fica acesa. Cada relógio volta sozinho quando algo sai do normal, e um toque na tela mostra tudo. À noite é das 19h às 6h.',
+      )}
       ${secao('Painel digital', lista([linha({ t: 'Escolher leituras', v: aj.blocos.length + ' na tela', ir: 'ajustes/blocos' })]))}
       ${secao('Página Foco', ['a', 'b', 'c'].map((q, i) => `<label class="cp"><span>${['Principal', 'Segunda', 'Terceira'][i]}</span><select data-foco="${q}"><option value="g"${f[q] === 'g' ? ' selected' : ''}>Marcha</option>${opcoesCanal(f[q], Object.keys(CANAIS))}</select></label>`).join('') + lista([chave('hud', 'Espelhar para o para-brisa', 'Deite o celular no painel do carro, à noite: a página Foco aparece refletida no vidro')]))}`;
   },
@@ -320,7 +329,7 @@ const MODO_D = {
 };
 tela('ajustes/avisos', {
   titulo: 'Avisos',
-  html: () => `${lista([chave('voz', 'Voz', 'Fala os avisos e guia os testes'), chave('sons', 'Bipes', 'Na troca de marcha e nos avisos'), chave('viaLim', 'Limite da via e radares', 'Pelo mapa aberto do OpenStreetMap, com a página Mapa aberta ou rota ativa. Nem toda rua tem a informação.')])}<div class="bts">${botao('Testar som', 'testaSom', { tipo: 'txt' })}</div>
+  html: () => `${lista([chave('voz', 'Voz', 'Fala os avisos e guia os testes'), chave('sons', 'Bipes', 'Na troca de marcha e nos avisos'), chave('avCod', 'Código de falha novo', 'Pergunta à central a cada minuto e avisa'), chave('viaLim', 'Limite da via e radares', 'Pelo mapa aberto do OpenStreetMap, com a página Mapa aberta ou rota ativa. Nem toda rua tem a informação.')])}<div class="bts">${botao('Testar som', 'testaSom', { tipo: 'txt' })}</div>
     ${secao('Luz de troca de marcha', `${opcoes('trocaModo', MODO)}<p class="ds" id="mdD">${MODO_D[aj.trocaModo]}</p>${lista([passo('giro', 'Rotação da luz', { min: 2000, max: 6500, de: 100, u: 'rpm', dica: 'Com o motor frio ela acende antes, para proteger' })])}`)}
     ${secao('Limites', lista([passo('agua', 'Água quente', { min: 95, max: 125, de: 1, u: '°C' }), passo('bat', 'Bateria baixa com motor ligado', { min: 12, max: 13.6, de: 0.1, u: 'V', d: 1 })]), 'Mistura, alternador, termostato, óleo e marcha lenta são vigiados sozinhos, com os limites do motor.')}
     ${secao('Seus avisos', `${aj.avisos.length ? lista(aj.avisos.map((a, i) => linha({ t: `${CANAIS[a.k] ? CANAIS[a.k].n : a.k} ${a.op === '>' ? 'acima de' : 'abaixo de'} ${fx(a.lim, CANAIS[a.k] ? CANAIS[a.k].d : 0)} ${CANAIS[a.k] ? CANAIS[a.k].u : ''}`, d: `Por ${a.s} ${a.s > 1 ? 'segundos' : 'segundo'}`, ac: 'tiraAviso', dado: String(i) }))) : '<p class="ds">Nenhum ainda.</p>'}<div class="bts">${botao('Novo aviso', 'novoAviso', { i: 'mais' })}</div>`)}`,

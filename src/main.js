@@ -1,5 +1,5 @@
 /* Ponto de partida do Azure. */
-import { $, $$, esc } from './nucleo/util.js';
+import { $, $$, esc, deNoite } from './nucleo/util.js';
 import { ouve, ligaRelogio } from './nucleo/eventos.js';
 import { aj } from './nucleo/armazem.js';
 import { con, ehDemo, le } from './nucleo/estado.js';
@@ -9,14 +9,17 @@ import { iniciaRotas, ABAS, atual } from './telas/rotas.js';
 import { icone } from './telas/icones.js';
 import { escuroAgora } from './telas/painel/index.js';
 import { tentaSozinho } from './carro/conexao.js';
-import { avisos } from './carro/vigias.js';
+import { avisos, cd } from './carro/vigias.js';
 import { marcha, tabela } from './carro/motor.js';
 import './carro/saude.js';
 import './carro/medidas.js';
 import './carro/caixa.js';
 import './carro/pista.js';
+import './carro/trajeto.js';
 import './carro/navega.js';
 import './telas/carro.js';
+import './telas/viagem.js';
+import './telas/tanque.js';
 import './telas/consumo.js';
 import './telas/diagnostico.js';
 import './telas/desempenho.js';
@@ -49,11 +52,10 @@ function topo(a) {
 /* ---------- claro, escuro e noite ---------- */
 function clima() {
   document.documentElement.classList.toggle('claro', !escuroAgora());
-  const h = new Date().getHours(),
-    noCarro = atual && atual.k === 'painel' && con.estado === 'on' && !ehDemo();
+  const noCarro = atual && atual.k === 'painel' && con.estado === 'on' && !ehDemo();
   document.documentElement.classList.toggle(
     'noite',
-    noCarro && (aj.noite === 'sempre' || (aj.noite === 'auto' && (h >= 19 || h < 6))),
+    noCarro && (aj.noite === 'sempre' || (aj.noite === 'auto' && deNoite())),
   );
   $('meta[name=theme-color]').content = escuroAgora() ? '#000000' : '#F1F4F6';
 }
@@ -81,4 +83,4 @@ iniciaRotas();
 ligaRelogio();
 iniciaAtualizacao();
 tentaSozinho();
-if (__TESTE__) window.__azure = { acoes, con, le, aj, avisos, marcha, tabela };
+if (__TESTE__) window.__azure = { acoes, con, le, aj, avisos, marcha, tabela, cd };

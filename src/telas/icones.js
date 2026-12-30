@@ -29,6 +29,7 @@ const P = {
   chave:
     '<path d="M14.800 6.200a4.300 4.300 0 0 0-5.700 5.300L3.500 17.100 6.900 20.500l5.600-5.600a4.300 4.300 0 0 0 5.300-5.700l-2.600 2.600-2.400-.600-.600-2.400z"/>',
   mapa: '<path d="M9 4.500L3.500 6.500v13L9 17.500l6 2 5.500-2v-13L15 6.500z"/><path d="M9 4.500v13M15 6.500v13"/>',
+  lua: '<path d="M19.800 14.200A8.300 8.300 0 0 1 9.800 4.200a8.300 8.300 0 1 0 10 10z"/>',
   gravar: '<circle cx="12" cy="12" r="5.500" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="9"/>',
   parar:
     '<rect x="7.500" y="7.500" width="9" height="9" rx="1.200" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="9"/>',

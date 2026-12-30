@@ -1217,6 +1217,346 @@ teste('lento: voltas pelo GPS na demonstração', async () => {
   return p;
 });
 
+/* ---------- tanque, códigos, revisões, silêncio, trajeto, economia e VANOS (2.2) ---------- */
+teste('tanque pelo painel do carro: litros digitados viram autonomia, e a viagem desconta', async () => {
+  const p = await abre({
+    antes:
+      com(vgate, { b: 1 }) +
+      `;localStorage.setItem('azp_viagens', JSON.stringify([{ d: Date.now() - 864e5, dur: 9000, tmov: 8000, dist: 100, kmc: 100, litros: 10, kml: 10, vmax: 110, rmax: 4000, lpar: 1, uso: [] }]));`,
+  });
+  await vai(p, 'carro');
+  assert.match(await p.innerText('#cTopo'), /Leia os litros no painel do carro/);
+  await p.click('[data-ir="carro/tanque"]');
+  await p.fill('#tqL', '0999');
+  assert.match(await p.textContent('#tqO'), /Não cabe/);
+  await p.click('[data-ac=salvaTanque]');
+  assert.equal(await p.evaluate(() => localStorage.getItem('azp_tanqueReal')), null);
+  await p.fill('#tqL', '0439');
+  assert.equal(await p.textContent('#tqO'), '43,9 litros');
+  await p.click('[data-ac=salvaTanque]');
+  await espera(p, () => /439/.test(document.querySelector('#cTopo').innerText));
+  assert.match(await p.innerText('#cTopo'), /44 de 63 litros/);
+  /* o painel ganha o arco do tanque, e o gasto da viagem sai dele */
+  await vai(p, 'painel');
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await p.evaluate(() => {
+    V.r = 3000;
+    V.v = 90;
+    V.acel = 60;
+    V.maf = 400;
+  });
+  await espera(p, () => +document.querySelector('.ct.p1 span').textContent < 437, 40000);
+  return p;
+});
+teste('código de falha novo é avisado sozinho, uma vez, e o conhecido não', async () => {
+  const p = await conecta({ b: 1, codigos: ['01 74'] });
+  await ligado(p);
+  /* primeira leitura, 20 s depois de conectar: aqui, já */
+  await p.evaluate(() => {
+    __azure.cd.t = 0;
+  });
+  await espera(p, () => __azure.avisos.some(a => a.titulo === 'Código novo: P0174'));
+  await espera(p, () => !document.querySelector('#faixa').hidden);
+  assert.match(await p.innerText('#faixa'), /Código novo: P0174[\s\S]*banco 2/i);
+  /* mesma lista de novo: calado */
+  await p.evaluate(() => {
+    __azure.cd.t = 0;
+    __azure.cd.on = false;
+  });
+  await espera(p, () => __azure.cd.t > 0 && !__azure.cd.on);
+  assert.equal(await p.evaluate(() => __azure.avisos.length), 1);
+  /* a contagem mudou: lê os códigos e avisa só o novo. Falha de ignição é urgente */
+  await p.evaluate(() => {
+    V.codigos = ['01 74', '03 02'];
+    __azure.cd.t1 = 0;
+  });
+  await espera(p, () => __azure.avisos.length === 2);
+  const a = await p.evaluate(() => __azure.avisos[0]);
+  assert.equal(a.titulo, 'Código novo: P0302');
+  assert.equal(a.nv, 'al');
+  assert.match(a.curto, /Alivie o pé/);
+  /* a contagem é uma pergunta só: nada de ler tudo a cada minuto */
+  const n = await p.evaluate(() => V.pedidos.filter(c => c === '03').length);
+  await p.evaluate(() => {
+    __azure.cd.t1 = 0;
+  });
+  await espera(p, () => __azure.cd.t1 > 0 && !__azure.cd.on);
+  assert.equal(await p.evaluate(() => V.pedidos.filter(c => c === '03').length), n);
+  return p;
+});
+teste('código novo: central que não responde não trava os relógios, e desligado não pergunta', async () => {
+  const p = await conecta({ b: 1, muda: 1 });
+  await ligado(p);
+  await p.evaluate(() => {
+    __azure.cd.t = 0;
+  });
+  await espera(p, () => __azure.cd.desiste);
+  await p.evaluate(() => {
+    __azure.cd.t = __azure.cd.t1 = 0;
+    V.pedidos.length = 0;
+  });
+  await p.waitForTimeout(2500);
+  assert.ok(!(await p.evaluate(() => V.pedidos.includes('03') || V.pedidos.includes('0101'))));
+  await p.evaluate(() => {
+    __azure.cd.desiste = false;
+    __azure.aj.avCod = 0;
+  });
+  await p.waitForTimeout(2500);
+  assert.ok(!(await p.evaluate(() => V.pedidos.includes('0101'))));
+  assert.ok(await p.evaluate(() => V.pedidos.filter(c => c.startsWith('010C')).length > 20));
+  return p;
+});
+teste('revisão: feita agora zera as três contas, e os litros do painel do carro entram na conta', async () => {
+  const p = await abre({
+    antes: `if (!localStorage.getItem('azp_aj')) localStorage.setItem('azp_aj', JSON.stringify({ noite: 'nunca', sons: 0, voz: 0, odo: { km: 100000, base: 0 } }))`,
+  });
+  await vai(p, 'carro/manutencao');
+  const oleo = () => p.locator('.rv', { hasText: 'Óleo e filtro' });
+  assert.match(await oleo().innerText(), /10\.000 km ou 12 meses[\s\S]*sem data/);
+  await oleo().click();
+  await p.click('[data-ac=fizRev]');
+  assert.match(await oleo().innerText(), /última em 100\.000[\s\S]*faltam/);
+  await oleo().click();
+  assert.match(await p.innerText('#folhaC'), /Quilômetros[\s\S]*Gasolina[\s\S]*0 de 1\.?000 litros[\s\S]*Tempo/);
+  /* a última foi há 4.000 km, com 700 litros no painel do carro */
+  await p.fill('#rvU', '96000');
+  await p.fill('#rvL', '700');
+  await p.click('[data-ac=salvaRev]');
+  await espera(p, () => /faltam 3\.000 km[\s\S]*pela gasolina/.test(document.querySelector('.pagina').innerText));
+  return p;
+});
+const opaco = (p, s) => p.evaluate(x => +getComputedStyle(document.querySelector(x)).opacity, s);
+for (const [nome, tela, ajx] of [
+  ['em pé', 'bluefy', {}],
+  ['deitado', 'media', {}],
+  ['arcos', 'media', { estilo: 'arcos' }],
+  ['velocímetro no centro', 'bluefy', { heroi: 'v' }],
+])
+  teste('modo silencioso: só a velocidade; o que sai do normal volta: ' + nome, async () => {
+    const p = await abre({ tela, antes: com(vgate, { b: 1, codigos: [] }, { silencio: 1, ...ajx }) });
+    await p.click('[data-ac=vgate]');
+    await ligado(p);
+    await anda(p);
+    await espera(
+      p,
+      () => document.body.classList.contains('imerso') && document.querySelector('.painel.quieto'),
+      20000,
+    );
+    await p.waitForTimeout(1200);
+    const largo = ajx.estilo,
+      vel = largo ? '.lgc .vel' : '.qv .n1',
+      agua = largo ? '.lgb.a' : '.pq[data-d=agua]',
+      agua1 = largo ? '.lgb.a' : '.pq[data-d=agua] .nm',
+      giro = largo ? '.lg > canvas' : tela === 'bluefy' ? '.qv > canvas' : '.gr:not(.qv) > canvas';
+    assert.equal(await p.textContent(vel), '92');
+    if (!largo) assert.match(await p.textContent('.qv .n2'), /km\/h/);
+    assert.equal(await opaco(p, agua1), 0);
+    assert.equal(await opaco(p, giro), 0);
+    assert.equal(await opaco(p, '#estado'), 0);
+    const b = await p.locator(vel).boundingBox(),
+      T = TELAS[tela];
+    assert.ok(b.x >= 0 && b.x + b.width <= T.width && b.y >= 0 && b.y + b.height <= T.height, JSON.stringify(b));
+    assert.ok(b.height > (tela === 'bluefy' ? 90 : 60), 'número grande: ' + b.height);
+    /* água sobe: o relógio dela acende, o resto continua apagado */
+    await p.evaluate(() => {
+      V.agua = 107;
+    });
+    await espera(p, x => document.querySelector(x).matches('.av, .al'), 15000, agua);
+    await p.waitForTimeout(1100);
+    assert.equal(await opaco(p, agua1), 1);
+    assert.equal(await opaco(p, giro), 0);
+    /* giro alto: o conta-giros volta, e some de novo */
+    await p.evaluate(() => {
+      V.r = 5200;
+    });
+    await espera(p, x => +getComputedStyle(document.querySelector(x)).opacity === 1, 8000, giro);
+    await p.evaluate(() => {
+      V.r = 2400;
+    });
+    await espera(p, x => +getComputedStyle(document.querySelector(x)).opacity === 0, 9000, giro);
+    /* um toque mostra tudo */
+    await p.touchscreen.tap(T.width / 2, T.height / 2);
+    await espera(p, x => +getComputedStyle(document.querySelector(x)).opacity === 1, 4000, giro);
+    /* e a lua desliga */
+    await p.click('#lua');
+    assert.equal(await p.evaluate(() => __azure.aj.silencio), 0);
+    await p.waitForTimeout(7500);
+    assert.equal(await opaco(p, giro), 1);
+    return p;
+  });
+/* anda por uma rua com curvas, com o GPS do aparelho junto */
+const passeia = async (p, passos = 60) => {
+  const cx = p.context();
+  for (let i = 0; i < passos; i++) {
+    const t = i / passos;
+    await cx.setGeolocation({
+      latitude: -23.55 + 0.02 * t + 0.002 * Math.sin(t * 9),
+      longitude: -46.63 + 0.012 * Math.sin(t * 4),
+      accuracy: 6,
+    });
+    await p.waitForTimeout(110);
+  }
+};
+teste('trajeto: pede o GPS ao ligar, guarda o caminho, mostra no mapa e a imagem esconde as pontas', async () => {
+  const p = await abre({ antes: com(vgate, { b: 1, codigos: [] }) });
+  await p.context().grantPermissions(['geolocation']);
+  await p.context().setGeolocation({ latitude: -23.55, longitude: -46.63, accuracy: 6 });
+  await vai(p, 'carro/viagens');
+  await p.click('[data-sw=trajeto]');
+  await espera(p, () => /vão ter mapa/.test(document.querySelector('#diz').textContent));
+  await vai(p, 'painel');
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await anda(p, 60, 2200);
+  await espera(p, () => __azure.le('v') === 60);
+  await passeia(p, 30);
+  /* freada forte no meio */
+  await p.evaluate(() => {
+    V.v = 0;
+    V.r = 740;
+  });
+  await passeia(p, 10);
+  await anda(p, 70, 2500);
+  await passeia(p, 60);
+  /* fechar o app no meio não perde o caminho */
+  await p.waitForTimeout(26000);
+  await p.reload();
+  await p.waitForSelector('#abas button');
+  await vai(p, 'carro/viagens');
+  await p.click('[data-ir^="carro/viagem/"]');
+  await p.waitForSelector('.mv canvas');
+  const d = await p.evaluate(() => {
+    const v = JSON.parse(localStorage.getItem('azp_viagens'))[0],
+      t = JSON.parse(localStorage.getItem('azp_tj' + v.d));
+    return { n: t.v.length, m: t.m.length, ec: v.ec };
+  });
+  assert.ok(d.n >= 8, 'pontos: ' + d.n);
+  assert.ok(d.m > 0 && d.ec.nf >= 1, 'freada marcada: ' + JSON.stringify(d));
+  /* a linha foi pintada */
+  assert.ok(
+    await p.evaluate(() => {
+      const c = document.querySelector('.mv .so'),
+        q = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < q.length; i += 4) if (q[i] > 200) n++;
+      return n > 800;
+    }),
+  );
+  await p.click('[data-ac=cartao]');
+  await espera(p, () => (document.querySelector('#ctI').src || '').length > 20000);
+  assert.deepEqual(
+    await p.evaluate(() => [document.querySelector('#ctI').naturalWidth, document.querySelector('#ctI').naturalHeight]),
+    [1080, 1350],
+  );
+  assert.match(await p.innerText('#folhaC'), /onde você mora/);
+  /* apagar a viagem leva o trajeto junto */
+  await p.click('#folhaC [data-ac=fechaFolha]');
+  await p.click('[data-ac=apagaViagem]');
+  await p.click('[data-ac=confirmaSim]');
+  await espera(p, () => !Object.keys(localStorage).some(k => /^azp_tj\d/.test(k)));
+  return p;
+});
+teste('imagem da viagem: funciona sem trajeto, com foto e com título', async () => {
+  const p = await abre({ antes: com(vgate, { b: 1 }, { tema: 'oni' }) + TANQUE });
+  await vai(p, 'carro/viagens');
+  await p.click('[data-ir^="carro/viagem/"]');
+  await p.click('[data-ac=cartao]');
+  await espera(p, () => (document.querySelector('#ctI').src || '').length > 20000);
+  const a = await p.getAttribute('#ctI', 'src');
+  await p.setInputFiles('#ctF', 'site/icone-512.png');
+  await espera(p, x => document.querySelector('#ctI').src !== x, 8000, a);
+  const b = await p.getAttribute('#ctI', 'src');
+  await p.fill('#ctT', 'Serra com os amigos');
+  await espera(p, x => document.querySelector('#ctI').src !== x, 8000, b);
+  return p;
+});
+/* acelerada de 1.500 a 5.000 rpm. `gasto`: a vedação do VANOS não segura abaixo de 3.000 */
+const acelera = (p, gasto) =>
+  p.evaluate(g => {
+    V.acel = 92;
+    const t0 = performance.now();
+    const iv = setInterval(() => {
+      const r = 1500 + ((performance.now() - t0) / 1000) * 520,
+        e = g ? (r < 2850 ? 0.75 : r > 3150 ? 1 : 0.75 + (0.25 * (r - 2850)) / 300) : 1 - Math.max(0, 3300 - r) / 18000;
+      V.r = r;
+      V.v = (r / 1000) * 15.2;
+      V.maf = (r / 1000) * 22 * e;
+      if (r > 5000) clearInterval(iv);
+    }, 30);
+  }, gasto);
+for (const [nome, gasto, nv] of [
+  ['motor bom', false, 'ok'],
+  ['vedação gasta', true, 'al'],
+])
+  teste('teste do VANOS pelo Vgate: ' + nome, async () => {
+    const p = await conecta({ b: 1, codigos: [] });
+    await ligado(p);
+    await vai(p, 'diagnostico/teste/va');
+    await p.evaluate(() => {
+      V.r = 1500;
+      V.v = 24;
+      V.acel = 16;
+      V.maf = 9;
+    });
+    await p.click('[data-ac=comecaTeste]');
+    await espera(p, () => /Pise fundo/.test(document.querySelector('#chT').textContent));
+    await acelera(p, gasto);
+    await espera(p, () => document.querySelector('#cheia').hidden, 25000);
+    const R = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_guiados'))[0]);
+    assert.equal(R.tipo, 'va');
+    assert.equal(R.itens[0].nv, nv, JSON.stringify(R));
+    if (gasto) assert.ok(R.itens.some(i => /Salto/.test(i.t)));
+    assert.ok(await p.isVisible('#vaG'));
+    /* depois do teste o painel volta a ler tudo */
+    await espera(p, () => __azure.le('avanco') != null && __azure.le('bat') != null);
+    return p;
+  });
+teste('teste do VANOS: motor frio não começa, e soltar o pé cedo pede de novo', async () => {
+  const p = await conecta({ b: 1, codigos: [] });
+  await ligado(p);
+  await vai(p, 'diagnostico/teste/va');
+  await p.evaluate(() => {
+    V.agua = 50;
+  });
+  await espera(p, () => __azure.le('agua') === 50);
+  await p.click('[data-ac=comecaTeste]');
+  await espera(p, () => /motor ainda está frio/.test(document.querySelector('#folhaC').innerText));
+  await p.click('#folhaC [data-ac=fechaFolha]');
+  await p.evaluate(() => {
+    V.agua = 90;
+    V.r = 1500;
+    V.v = 24;
+    V.acel = 16;
+    V.maf = 9;
+  });
+  await espera(p, () => __azure.le('agua') === 90);
+  await p.click('[data-ac=comecaTeste]');
+  await espera(p, () => /Pise fundo/.test(document.querySelector('#chT').textContent));
+  await p.evaluate(() => {
+    V.acel = 92;
+    V.r = 2600;
+  });
+  await p.waitForTimeout(1500);
+  await p.evaluate(() => {
+    V.acel = 14;
+    V.r = 1500;
+  });
+  await espera(p, () => /Vamos de novo/.test(document.querySelector('#chT').textContent), 12000);
+  await p.click('[data-ac=paraTeste]');
+  await espera(p, () => document.querySelector('#cheia').hidden);
+  return p;
+});
+teste('teste do VANOS na demonstração', async () => {
+  const p = await abre({ antes: com(vgate, { b: 1 }) });
+  await p.click('[data-ac=demo]');
+  await ligado(p);
+  await vai(p, 'diagnostico/teste/va');
+  await p.click('[data-ac=comecaTeste]');
+  await espera(p, () => /Abaixo de 3\.000 rpm entra 9\d%/.test(document.querySelector('.pagina').innerText), 40000);
+  return p;
+});
+
 const ROTAS = [
   'painel',
   'carro',
@@ -1224,6 +1564,7 @@ const ROTAS = [
   'carro/viagens',
   'carro/abastecimentos',
   'carro/manutencao',
+  'carro/tanque',
   'carro/bateria',
   'diagnostico',
   'diagnostico/nota',
@@ -1234,6 +1575,8 @@ const ROTAS = [
   'diagnostico/teste/ck',
   'diagnostico/teste/pt',
   'diagnostico/teste/so',
+  'diagnostico/teste/va',
+  'diagnostico/tanque',
   'diagnostico/termostato',
   'diagnostico/velocimetro',
   'diagnostico/gravacoes',

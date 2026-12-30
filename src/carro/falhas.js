@@ -142,6 +142,20 @@ export function separa(L) {
   return c;
 }
 
+/** Só quantos códigos a central tem gravados, ou null. É a pergunta mais curta que existe sobre isso. */
+export async function contaCodigos() {
+  if (!elmAtual()) return null;
+  return exclusivo(async e => {
+    const b = bytes(await e.tenta('0101', { prazo: 2500, espera: '4101' }), '41', '01');
+    return b && b.length ? b[0] & 0x7f : null;
+  }).catch(() => null);
+}
+/** O que há em `agora` que a última leitura não tinha. Um pendente que virou gravado conta como novo: a luz acendeu. */
+export function codigosNovos(antes, agora) {
+  const c = new Set((antes && antes.c) || []),
+    p = new Set([...c, ...((antes && antes.pend) || [])]);
+  return { c: agora.c.filter(x => !c.has(x)), pend: agora.pend.filter(x => !p.has(x)) };
+}
 /** Lê gravados e pendentes. Devolve { c, pend, mil, certeza } ou { erro }. */
 export async function leCodigos() {
   if (caboAtual()) return leCabo();

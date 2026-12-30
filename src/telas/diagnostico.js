@@ -1,5 +1,17 @@
 /* Aba Diagnóstico: nota do motor, códigos, leituras, testes, gravações e relatório. */
-import { $, fx, esc, quando, maiuscula, hora, cronometro, dura, enviaArquivo, copiaTexto } from '../nucleo/util.js';
+import {
+  $,
+  fx,
+  esc,
+  quando,
+  maiuscula,
+  milhar,
+  hora,
+  cronometro,
+  dura,
+  enviaArquivo,
+  copiaTexto,
+} from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { ler, gravacoes, EH_E46 } from '../nucleo/armazem.js';
 import { le, nivel, ligado, normalAgora, foraDoNormal, existe, situacao, con, ehDemo } from '../nucleo/estado.js';
@@ -200,7 +212,14 @@ tela('diagnostico/codigos', {
   depois: () => {
     erroC = '';
     pintaCod();
-    return ouve('conexao', pintaCod);
+    const a = ouve('conexao', pintaCod),
+      b = ouve('codigos', () => {
+        if (!lendo) pintaCod();
+      });
+    return () => {
+      a();
+      b();
+    };
   },
   sai: () => {
     foto = pront = null;
@@ -388,15 +407,27 @@ tela('diagnostico/teste', {
     opT[k] = opT[k] || Object.fromEntries((t.op || []).map(o => [o[0], o[3]]));
     return `<p class="ds">${t.d}</p>${secao('Antes de começar', `<ul class="pts">${t.antes.map(a => `<li>${a}</li>`).join('')}</ul>`)}${t.op ? secao('O que fazer', lista(t.op.map(([o, n, d]) => `<button class="ln" role="switch" aria-checked="${!!opT[k][o]}" data-ac="opTeste" data-d="${k}|${o}"><span class="lt"><b>${n}</b><small>${d}</small></span><i class="cv"></i></button>`))) : ''}
       <div class="bts" id="tB">${off ? '<p class="ds">Este teste é feito com o Vgate, não com o cabo.</p>' : on ? botao('Começar', 'comecaTeste', { tipo: 'pri', dado: k }) : pedeCarro()}</div>
-      ${u ? secao('Resultado, ' + quando(u.d), itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
+      ${u ? secao('Resultado, ' + quando(u.d), (u.c ? '<p class="mut">Ar por volta do motor, em % do que entra acima de 3.000 rpm</p><canvas class="gf" id="vaG"></canvas>' : '') + itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
   },
-  depois: () =>
-    ouve('conexao', () => {
+  depois: (e, k) => {
+    const u = resT[k] || ultimoTeste(k),
+      g = $('#vaG');
+    if (g && u && u.c)
+      traca(g, {
+        series: [{ p: u.c, pontos: 1 }],
+        x: [u.c[0][0], u.c[u.c.length - 1][0]],
+        y: [Math.min(60, ...u.c.map(p => p[1])) - 4, 112],
+        limite: { v: 86, n: 'mínimo bom, 86%' },
+        rx: v => milhar(v),
+        ry: v => fx(v),
+      });
+    return ouve('conexao', () => {
       if (atual && atual.k === 'diagnostico/teste' && !document.querySelector('#cheia:not([hidden])')) {
         const on = !!$('#tB [data-ac=comecaTeste]');
         if (on !== (ligado() && con.fonte !== 'replay')) abre();
       }
-    }),
+    });
+  },
 });
 acao({
   opTeste(e, d) {
@@ -510,7 +541,7 @@ tela('diagnostico/tanque', {
       r = `<div class="heroi"><div class="gd">${fx(u.pct, 0)}<small>% no tanque</small></div><p>A central do motor informa o nível. Testado ${quando(u.d)}. Dá para colocar o tanque no painel.</p></div>`;
     else if (u)
       r = `<div class="heroi"><h2>O Vgate não lê o tanque</h2><p>A central do motor não informa o nível${u.lista === false ? ' (nem aparece na lista do que ela informa)' : ''}. Na E46 quem mede o tanque é o painel de instrumentos, e ele só responde pelo cabo K+DCAN. Testado ${quando(u.d)}.</p><p class="ds">Resposta: ${esc(u.resp)}</p></div>`;
-    return `<p class="ds">Pergunta à central do motor o nível de combustível pelo pedido padrão do OBD (012F). Faça com a ignição ligada e o Vgate conectado. Leva poucos segundos.</p>${r}<div class="bts">${lendoTq ? '<p class="ds">Perguntando.</p>' : elmAtual() ? botao(u ? 'Testar de novo' : 'Testar', 'testaTanque', { tipo: 'pri' }) : pedeCarro()}</div>`;
+    return `<p class="ds">Pergunta à central do motor o nível de combustível pelo pedido padrão do OBD (012F). Faça com a ignição ligada e o Vgate conectado. Leva poucos segundos.</p>${r}<div class="bts">${lendoTq ? '<p class="ds">Perguntando.</p>' : elmAtual() ? botao(u ? 'Testar de novo' : 'Testar', 'testaTanque', { tipo: 'pri' }) : pedeCarro()}</div>${EH_E46 ? lista([linha({ t: 'Ler no painel do carro', d: 'O próprio painel mostra os litros, sem cabo.', ir: 'carro/tanque' })]) : ''}`;
   },
 });
 acao({
