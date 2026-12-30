@@ -1057,32 +1057,74 @@ const obd={on:false,dev:null,rx:null,tx:null,buf:'',fila:Promise.resolve(),pend:
 const lg=t=>{const l=$('log');l.textContent=(l.textContent+'\n'+t).split('\n').slice(-80).join('\n');l.scrollTop=l.scrollHeight};
 const enc=new TextEncoder(),dec=new TextDecoder();
 function onDado(e){obd.buf+=dec.decode(e.target.value);if(obd.buf.includes('>')&&obd.pend){const r=obd.buf.split('>')[0];obd.buf='';const p=obd.pend;obd.pend=null;p(r)}}
+async function escreve(c){const t=obd.tx;if(!t)throw new Error('sem canal');const p=t.properties||{};
+  if(p.writeWithoutResponse&&t.writeValueWithoutResponse)return t.writeValueWithoutResponse(c);
+  if(p.write&&t.writeValueWithResponse)return t.writeValueWithResponse(c);return t.writeValue(c)}
 function envia(cmd,to=3000){const job=obd.fila.then(()=>new Promise(async res=>{if(!obd.tx){res('');return}obd.buf='';let ok=false;const t=setTimeout(()=>{if(!ok){obd.pend=null;res('TIMEOUT')}},to);obd.pend=r=>{ok=true;clearTimeout(t);res(r)};
-  try{const d=enc.encode(cmd+'\r');for(let i=0;i<d.length;i+=20){const c=d.slice(i,i+20);if(obd.tx.properties.writeWithoutResponse)await obd.tx.writeValueWithoutResponse(c);else await obd.tx.writeValue(c)}}catch(e){ok=true;clearTimeout(t);res('ERRO')}}));obd.fila=job.catch(()=>{});return job}
+  try{const d=enc.encode(cmd+'\r');for(let i=0;i<d.length;i+=20){const c=d.slice(i,i+20);await escreve(c)}}catch(e){if(!ok){ok=true;clearTimeout(t);obd.pend=null;lg('Erro ao enviar '+cmd+': '+(e&&e.message||e));res('ERRO')}}}));obd.fila=job.catch(()=>{});return job}
 const limpa=r=>r.replace(/SEARCHING\.\.\.|BUS INIT:?\s*(\.\.\.)?\s*(OK)?/gi,'').replace(/[\r\n]+/g,'\n').trim();
 function bytes(r,modo,pid){const h=limpa(r).replace(/\s/g,'').toUpperCase(),k=modo+pid,i=h.indexOf(k);if(i<0)return null;return (h.slice(i+k.length).match(/../g)||[]).map(x=>parseInt(x,16)).filter(x=>!isNaN(x))}
 function leSup(b,base){for(let i=0;i<32;i++)if(b[i>>3]&(0x80>>(i&7)))obd.sup.add((base+i+1).toString(16).toUpperCase().padStart(2,'0'))}
 $('bCon').onclick=async()=>{
   if(ds2.on){$('bDs2').onclick();return}
-  if(obd.on||(obd.tent&&!obd.manual)){obd.manual=true;try{obd.dev&&obd.dev.gatt.disconnect()}catch(e){}desliga();return}
+  if(obd.on||obd.ini||(obd.tent&&!obd.manual)){obd.manual=true;try{obd.dev&&obd.dev.gatt.disconnect()}catch(e){}desliga();return}
   if(!navigator.bluetooth){abreAj();window.menuAba&&menuAba('con');$('info').textContent='Este navegador não tem Bluetooth. No iPhone, abra o app pelo navegador Bluefy; no Android, pelo Chrome. Enquanto isso, toque em DEMO para ver o painel funcionando.';return}
   if(demoT)$('bDemo').onclick();
-  try{estado('PROCURANDO…');obd.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UUIDS});obd.dev.addEventListener('gattserverdisconnected',caiu);obd.manual=false;await inicia()
-  }catch(e){estado(e&&e.name==='NotFoundError'?'NENHUM ADAPTADOR ESCOLHIDO':'FALHA NA CONEXÃO');lg(String(e&&e.message||e))}};
-async function inicia(){obd.sup=new Set();
-    estado('CONECTANDO…');const srv=await obd.dev.gatt.connect();
-    for(const s of await srv.getPrimaryServices()){let rx=null,tx=null;try{for(const c of await s.getCharacteristics()){if(!rx&&(c.properties.notify||c.properties.indicate))rx=c;if(!tx&&(c.properties.write||c.properties.writeWithoutResponse))tx=c}}catch(e){}if(rx&&tx){obd.rx=rx;obd.tx=tx;lg('Serviço '+s.uuid);break}}
-    if(!obd.rx){estado('ADAPTADOR INCOMPATÍVEL');lg('Sem serviço serial BLE. Confira se é a versão BLE 4.0.');return}
-    await obd.rx.startNotifications();obd.rx.addEventListener('characteristicvaluechanged',onDado);
-    estado('INICIANDO ELM327…');for(const c of (cfg.rapida!==0?['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT2','ATSP3']:['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0'])){const r=await envia(c,c==='ATZ'?4000:2000);lg(c+' → '+limpa(r))}
-    estado('FALANDO COM A MS42…');let r=await envia('0100',12000);lg('0100 → '+limpa(r));
-    if(!bytes(r,'41','00')){const alt=cfg.rapida!==0?'ATSP0':'ATSP3';await envia(alt);r=await envia('0100',12000);lg(alt+' 0100 → '+limpa(r))}
-    const b=bytes(r,'41','00');if(!b||b.length<4){estado('SEM RESPOSTA DO CARRO');lg('Ligue a ignição e tente de novo.');return}
+  try{estado('PROCURANDO…');lg('Procurando adaptador');obd.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UUIDS});obd.dev.addEventListener('gattserverdisconnected',caiu);lg('Escolhido: '+(obd.dev.name||'sem nome'));
+  }catch(e){lg('Escolha: '+(e&&e.name||'')+' '+(e&&e.message||e));estado('NENHUM ADAPTADOR ESCOLHIDO');falhaCon('lista');return}
+  obd.manual=false;await tentaCon()};
+/* tenta conectar no adaptador já escolhido e explica o que falhou */
+async function tentaCon(){if(obd.ini||obd.on)return;try{await inicia()}catch(e){lg('Falha: '+(e&&e.message||e));if(!obd.manual){estado('FALHA NA CONEXÃO');obd.etapa=obd.etapa||'bt'}}
+  if(!obd.on&&!obd.manual)falhaCon(obd.etapa)}
+const prazo=(p,ms,q)=>{let t;return Promise.race([p,new Promise((_,n)=>t=setTimeout(()=>n(new Error(q+' demorou demais')),ms))]).finally(()=>clearTimeout(t))};
+const ORDEM=['e7810a71','fff0','18f0','ffe0'];
+/* O Vgate anuncia mais de um canal; só vale o que responde. */
+async function achaCanal(srv){let sv=[];
+  try{sv=[...await prazo(srv.getPrimaryServices(),8000,'Lista de serviços')]}catch(e){lg('Lista de serviços: '+(e&&e.message||e))}
+  if(!sv.length)for(const u of UUIDS)try{sv.push(await prazo(srv.getPrimaryService(u),4000,'Serviço'))}catch(e){}
+  lg('Serviços: '+(sv.map(x=>x.uuid).join(', ')||'nenhum'));
+  const pos=x=>{const i=ORDEM.findIndex(o=>String(x.uuid).toLowerCase().includes(o));return i<0?9:i};sv.sort((a,b)=>pos(a)-pos(b));
+  const pares=[];for(const x of sv){let cs=[];try{cs=[...await prazo(x.getCharacteristics(),5000,'Canais')]}catch(e){lg('Canais de '+x.uuid+': '+(e&&e.message||e))}
+    const le=cs.filter(c=>c.properties.notify||c.properties.indicate),es=cs.filter(c=>c.properties.write||c.properties.writeWithoutResponse);
+    for(const r of le){const t=es.includes(r)?r:es[0];if(t)pares.push([x,r,t])}}
+  obd.nCan=pares.length;
+  for(const [x,r,t] of pares){if(obd.manual)return false;
+    try{await prazo(r.startNotifications(),5000,'Avisos');r.addEventListener('characteristicvaluechanged',onDado);obd.rx=r;obd.tx=t;
+      for(let k=0;k<2;k++){const z=await envia('ATI',2500);lg('Canal '+x.uuid+' ATI → '+limpa(z));if(z!=='TIMEOUT'&&z!=='ERRO'&&z!=='')return true}
+      r.removeEventListener&&r.removeEventListener('characteristicvaluechanged',onDado);r.stopNotifications&&await prazo(r.stopNotifications(),2000,'Parar').catch(()=>{})
+    }catch(e){lg('Canal '+x.uuid+': '+(e&&e.message||e))}obd.rx=obd.tx=null}
+  return false}
+async function inicia(){if(obd.ini)return;obd.ini=true;obd.falhou=false;obd.etapa='bt';obd.volt='';obd.resp='';$('bCon').textContent='CANCELAR';
+  try{await iniciaPassos()}finally{obd.ini=false;if(!obd.on){obd.falhou=true;try{obd.dev.gatt.disconnect()}catch(e){}obd.rx=obd.tx=null;$('bCon').textContent='CONECTAR'}}}
+async function iniciaPassos(){obd.sup=new Set();const para=()=>{if(obd.manual)throw new Error('Cancelado')};
+    estado('CONECTANDO…');const srv=await prazo(obd.dev.gatt.connect(),15000,'Bluetooth');para();
+    obd.etapa='canal';estado('PROCURANDO CANAL…');const achou=await achaCanal(srv);para();
+    if(!achou){estado('ADAPTADOR NÃO RESPONDEU');return}
+    obd.etapa='carro';
+    estado('INICIANDO ELM327…');for(const c of (cfg.rapida!==0?['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT2','ATSP3']:['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0'])){const r=await envia(c,c==='ATZ'?4000:2000);lg(c+' → '+limpa(r));para()}
+    obd.volt=limpa(await envia('ATRV',2000));lg('ATRV → '+obd.volt);
+    estado('FALANDO COM A MS42…');let r=await envia('0100',12000);lg('0100 → '+limpa(r));para();
+    if(!bytes(r,'41','00')){const alt=cfg.rapida!==0?'ATSP0':'ATSP3';await envia(alt);r=await envia('0100',20000);lg(alt+' 0100 → '+limpa(r));para()}
+    const b=bytes(r,'41','00');if(!b||b.length<4){obd.resp=limpa(r);estado('SEM RESPOSTA DO CARRO');return}
     leSup(b,0);if(b[3]&1){const b2=bytes(await envia('0120',4000),'41','20');if(b2&&b2.length>=4)leSup(b2,32)}
-    lg('Protocolo '+limpa(await envia('ATDPN')));lg('PIDs: '+[...obd.sup].join(' '));
-    obd.on=true;obd.tent=0;if(obd.dev&&obd.dev.name&&cfg.ultDev!==obd.dev.name){cfg.ultDev=obd.dev.name;salva()}estado('CONECTADO','on');varredura();$('bCon').textContent='DESCONECTAR';$('bCon').classList.remove('pri');fala('Painel conectado');conquista('conectou');loop()}
-async function caiu(){const estava=obd.on;desliga();if(obd.manual||!obd.dev)return;fimViagem('desconexão');
-  for(obd.tent=1;obd.tent<=6&&!obd.manual&&!obd.on;obd.tent++){estado('RECONECTANDO… '+obd.tent+'/6');await sleep(2000*obd.tent);if(obd.manual||obd.on)return;try{await inicia();if(obd.on){msg('Vgate reconectado');return}}catch(e){lg('Reconexão: '+(e&&e.message||e))}}
+    lg('Protocolo '+limpa(await envia('ATDPN')));lg('PIDs: '+[...obd.sup].join(' '));para();
+    obd.on=true;obd.tent=0;const fc=$('falCon');if(fc)fc.remove();if(obd.dev&&obd.dev.name&&cfg.ultDev!==obd.dev.name){cfg.ultDev=obd.dev.name;salva()}estado('CONECTADO','on');varredura();$('bCon').textContent='DESCONECTAR';$('bCon').classList.remove('pri');fala('Painel conectado');conquista('conectou');loop()}
+function falhaCon(k){const T={
+  lista:['Nenhum adaptador escolhido','O Vgate costuma aparecer como IOS-Vlink. Se ele não está na lista, feche outros aplicativos de OBD, tire e recoloque o Vgate na tomada e tente de novo. Confira também se o Bluefy tem permissão de Bluetooth nos Ajustes do iPhone.'],
+  bt:['O Bluetooth não conectou','Feche outros aplicativos de OBD que possam estar usando o Vgate, tire e recoloque ele na tomada, espere 5 segundos e tente de novo.'],
+  canal:['O adaptador não respondeu',obd.nCan?'O Bluetooth abriu, mas o aparelho não respondeu aos comandos. Tire e recoloque o Vgate na tomada e tente de novo.':'Este aparelho não tem canal de OBD. Veja se escolheu o Vgate na lista, e não outro Bluetooth por perto.'],
+  carro:['O Vgate conectou, mas o carro não respondeu','Ligue a ignição até as luzes do painel acenderem e tente de novo.']}[k]||['Não conectou','Tente de novo.'];
+  const a=$('falCon');if(a)a.remove();const d=document.createElement('div');d.id='falCon';d.setAttribute('role','dialog');d.setAttribute('aria-label',T[0]);
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px';
+  const bt='min-height:48px;border-radius:12px;border:1px solid #3a4048;background:#1b1f25;color:#fff;font:600 15px system-ui,sans-serif;padding:0 14px;width:100%';
+  d.innerHTML=`<div style="background:#101318;color:#fff;border:1px solid #2b3038;border-radius:18px;padding:18px;width:min(460px,100%);max-height:92vh;overflow:auto;font:15px/1.45 system-ui,sans-serif"><b style="font-size:19px;display:block;margin-bottom:8px"></b><p style="margin:0 0 8px;color:#d5dae1"></p><p id="fcEx" style="margin:0 0 12px;color:#9aa3ae;font-size:13px"></p><div style="display:grid;gap:8px"><button id="fcT" style="${bt};background:#e9edf2;color:#101318">TENTAR DE NOVO</button><button id="fcC" style="${bt}">COPIAR REGISTRO</button><button id="fcF" style="${bt}">FECHAR</button></div></div>`;
+  d.querySelector('b').textContent=T[0];d.querySelector('p').textContent=T[1];
+  document.body.appendChild(d);$('fcEx').textContent=[obd.dev&&k!=='lista'?'Aparelho: '+(obd.dev.name||'sem nome'):'',k==='carro'&&obd.volt?'Bateria: '+obd.volt:'',k==='carro'&&obd.resp?'Resposta: '+obd.resp.slice(0,60):'','Versão 29/12'].filter(Boolean).join(' · ');
+  $('fcF').onclick=()=>d.remove();$('fcC').onclick=()=>copia('Versão 29/12 · etapa '+k+' · bateria '+(obd.volt||'—')+'\n'+dbgTxt());
+  $('fcT').onclick=()=>{d.remove();if(k==='lista'||(k==='canal'&&!obd.nCan)||!obd.dev)$('bCon').onclick();else{obd.manual=false;tentaCon()}}}
+async function caiu(){if(obd.ini||obd.falhou){lg('Bluetooth caiu durante a conexão');return}const estava=obd.on;desliga();if(obd.manual||!obd.dev)return;fimViagem('desconexão');
+  for(obd.tent=1;obd.tent<=6&&!obd.manual&&!obd.on;obd.tent++){estado('RECONECTANDO… '+obd.tent+'/6');await sleep(2000*obd.tent);if(obd.manual||obd.on||obd.ini)return;try{await inicia();if(obd.on){msg('Vgate reconectado');return}}catch(e){lg('Reconexão: '+(e&&e.message||e))}}
+  if(!obd.on)obd.tent=0;
   if(!obd.on&&!obd.manual){estado('DESCONECTADO');if(estava)fala('Conexão com o adaptador perdida')}}
 /* Rodízio por prazo (como o AndrOBD): cada leitura tem um intervalo desejado; a mais atrasada vai primeiro. As de "sempre atualizar" têm intervalo zero. */
 const PER={r:0,v:0,acel:150,maf:250,avanco:500,carga:500,stft1:1200,stft2:1200,agua:2500,adm:4000,ltft1:6000,ltft2:6000};
