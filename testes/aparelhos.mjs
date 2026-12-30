@@ -54,6 +54,7 @@ export function vgate(S) {
       return V.S.muda ? 'NO DATA' : `41 01 ${h((V.codigos.length ? 128 : 0) + V.codigos.length, 1)} 07 65 04`;
     if (c === '03')
       return V.S.muda ? 'NO DATA' : '43 ' + V.codigos.concat(['00 00', '00 00', '00 00']).slice(0, 3).join(' ');
+    if (c === '012F' && V.S.tanque) return '41 2F 80';
     if (c === '07') return V.S.muda ? 'NO DATA' : '47 00 00 00 00 00 00';
     if (c === '04') {
       V.codigos = [];

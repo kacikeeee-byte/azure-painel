@@ -6,11 +6,11 @@ import { le, nivel, ligado, normalAgora, foraDoNormal, existe, situacao, con, eh
 import { CANAIS, ORDEM, SITUACAO } from '../carro/canais.js';
 import { saude, corNota } from '../carro/saude.js';
 import { avisos, limpaAvisos } from '../carro/vigias.js';
-import { leCodigos, apagaCodigos, lePrograma, leFoto, descreve, dica } from '../carro/falhas.js';
+import { leCodigos, apagaCodigos, lePrograma, leFoto, leTanque, descreve, dica } from '../carro/falhas.js';
 import { TESTES, ultimoTeste, termo, comecaTermo, paraTermo } from '../carro/testes.js';
 import { INTERRUPTORES, interruptor, coleta, descobre } from '../carro/coleta.js';
 import { relatorioTexto, relatorioHtml, resumoMaple } from '../carro/relatorio.js';
-import { caboAtual, ligaVgate, ligaCabo } from '../carro/conexao.js';
+import { caboAtual, elmAtual, ligaVgate, ligaCabo } from '../carro/conexao.js';
 import { temCabo } from '../carro/ds2.js';
 import { gravando, tempoGravado } from '../carro/gravador.js';
 import { afer, comecaAfer, paraAfer } from '../carro/gps.js';
@@ -367,6 +367,12 @@ tela('diagnostico/testes', {
         st: ler('ultAfer') ? 'ok' : '',
         ir: 'diagnostico/velocimetro',
       }),
+      linha({
+        t: 'Nível do tanque',
+        d: 'Vê se o Vgate consegue ler o combustível.',
+        st: ler('ultTanque') ? (ler('ultTanque').pct != null ? 'ok' : 'si') : '',
+        ir: 'diagnostico/tanque',
+      }),
     ])}`,
 });
 const opT = {};
@@ -490,6 +496,32 @@ acao({
   paraAfer() {
     paraAfer();
     abre();
+  },
+});
+
+/* ---------- teste do tanque ---------- */
+let lendoTq = false;
+tela('diagnostico/tanque', {
+  titulo: 'Nível do tanque',
+  html: () => {
+    const u = ler('ultTanque');
+    let r = '';
+    if (u && u.pct != null)
+      r = `<div class="heroi"><div class="gd">${fx(u.pct, 0)}<small>% no tanque</small></div><p>A central do motor informa o nível. Testado ${quando(u.d)}. Dá para colocar o tanque no painel.</p></div>`;
+    else if (u)
+      r = `<div class="heroi"><h2>O Vgate não lê o tanque</h2><p>A central do motor não informa o nível${u.lista === false ? ' (nem aparece na lista do que ela informa)' : ''}. Na E46 quem mede o tanque é o painel de instrumentos, e ele só responde pelo cabo K+DCAN. Testado ${quando(u.d)}.</p><p class="ds">Resposta: ${esc(u.resp)}</p></div>`;
+    return `<p class="ds">Pergunta à central do motor o nível de combustível pelo pedido padrão do OBD (012F). Faça com a ignição ligada e o Vgate conectado. Leva poucos segundos.</p>${r}<div class="bts">${lendoTq ? '<p class="ds">Perguntando.</p>' : elmAtual() ? botao(u ? 'Testar de novo' : 'Testar', 'testaTanque', { tipo: 'pri' }) : pedeCarro()}</div>`;
+  },
+});
+acao({
+  async testaTanque() {
+    lendoTq = true;
+    abre();
+    const R = await leTanque();
+    lendoTq = false;
+    if (R.erro) diz(R.erro, 5000);
+    else diz(R.pct != null ? 'O Vgate lê o tanque.' : 'O Vgate não lê o tanque.');
+    if (atual && atual.k === 'diagnostico/tanque') abre();
   },
 });
 

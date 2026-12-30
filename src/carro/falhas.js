@@ -251,3 +251,22 @@ export async function leFoto() {
     return R;
   }).catch(x => ({ erro: x.message }));
 }
+
+/** Teste: a central do motor informa o nível do tanque pelo OBD padrão (item 2F)?
+    Na E46 quem mede o tanque é o painel de instrumentos, então o esperado é "não informa". */
+export async function leTanque() {
+  if (!elmAtual()) return { erro: 'Conecte o Vgate para fazer este teste.' };
+  return exclusivo(async e => {
+    const lista = e.sup && e.sup.size ? e.sup.has('2F') : null,
+      r = await e.tenta('012F', { prazo: 4000, espera: '412F' }),
+      b = bytes(r, '41', '2F'),
+      resp =
+        String(r || '')
+          .replace(/\s+/g, ' ')
+          .trim() || 'sem resposta';
+    reg('Teste do tanque: lista ' + (lista == null ? '?' : lista ? 'sim' : 'não') + ', resposta ' + resp);
+    const R = { d: Date.now(), lista, resp, pct: b && b.length ? (b[0] * 100) / 255 : null };
+    if (!ehDemo()) guardar('ultTanque', R);
+    return R;
+  }).catch(x => ({ erro: x.message }));
+}

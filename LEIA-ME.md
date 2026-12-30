@@ -20,7 +20,7 @@ Android e computador: Chrome ou Edge. No computador também funciona o **cabo K+
 |---|---|
 | Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa, com o consumo médio. Deslize para trocar; toque num relógio ou num canto para ver o gráfico e mudar a leitura |
 | Carro | Autonomia, consumo com medição que zera, viagens, abastecimentos, manutenção, bateria parada |
-| Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados, gravações, cabo, relatório para o mecânico |
+| Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados (inclusive se o Vgate lê o nível do tanque), gravações, cabo, relatório para o mecânico |
 | Desempenho | 0 a 100, 60 a 120, 100 a 0, 402 m, dinamômetro, voltas, força G |
 | Ajustes | Conexão, 16 temas com cor e ponteiro à escolha, painéis salvos, avisos, câmbio e combustível, cópia dos dados |
 

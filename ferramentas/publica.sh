@@ -2,6 +2,12 @@
 # Monta o site e envia para o ramo gh-pages, de onde o GitHub Pages publica.
 set -e
 cd "$(dirname "$0")/.."
+# Outra conversa pode ter publicado: sem as mudanças dela aqui, publicar apagaria o que ela fez.
+git fetch -q origin main
+if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
+  echo "Nada publicado: o main do GitHub tem mudanças que não estão aqui. Junte com git merge antes." >&2
+  exit 1
+fi
 npm run --silent teste
 npm run --silent monta
 D=$(mktemp -d)
