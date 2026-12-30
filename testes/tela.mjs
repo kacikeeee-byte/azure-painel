@@ -165,6 +165,25 @@ teste('códigos: lê, explica, apaga e confirma', async () => {
   return p;
 });
 
+teste('tanque: central que não informa diz que o Vgate não lê', async () => {
+  const p = await conecta();
+  await ligado(p);
+  await vai(p, 'diagnostico/tanque');
+  await p.click('[data-ac=testaTanque]');
+  await espera(p, () => /não lê o tanque/.test(document.querySelector('#tela, main, body').innerText), 20000);
+  assert.match(await p.innerText('body'), /nem aparece na lista/);
+  assert.ok(await p.evaluate(() => V.pedidos.includes('012F')));
+  return p;
+});
+teste('tanque: central que informa mostra a porcentagem', async () => {
+  const p = await conecta({ b: 1, tanque: 1 });
+  await ligado(p);
+  await vai(p, 'diagnostico/tanque');
+  await p.click('[data-ac=testaTanque]');
+  await espera(p, () => /50\s*% no tanque/.test(document.body.innerText), 20000);
+  return p;
+});
+
 /* ---------- testes guiados ---------- */
 teste('teste de bateria aguenta o adaptador reiniciar na partida', async () => {
   const p = await conecta();
