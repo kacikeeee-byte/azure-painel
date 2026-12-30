@@ -23,7 +23,14 @@ export default [
   {
     files: ['testes/**', 'monta.mjs'],
     languageOptions: {
-      globals: { ...globals.node, ...globals.browser, V: 'readonly', K: 'readonly', __azure: 'readonly' },
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+        V: 'readonly',
+        K: 'readonly',
+        __azure: 'readonly',
+        corre: 'readonly',
+      },
     },
   },
 ];

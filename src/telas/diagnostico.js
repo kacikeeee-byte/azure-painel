@@ -8,9 +8,9 @@ import { saude, corNota } from '../carro/saude.js';
 import { avisos, limpaAvisos } from '../carro/vigias.js';
 import { leCodigos, apagaCodigos, lePrograma, leFoto, descreve, dica } from '../carro/falhas.js';
 import { TESTES, ultimoTeste, termo, comecaTermo, paraTermo } from '../carro/testes.js';
-import { INTERRUPTORES, interruptor } from '../carro/coleta.js';
+import { INTERRUPTORES, interruptor, coleta, descobre } from '../carro/coleta.js';
 import { relatorioTexto, relatorioHtml, resumoMaple } from '../carro/relatorio.js';
-import { caboAtual } from '../carro/conexao.js';
+import { caboAtual, ligaVgate, ligaCabo } from '../carro/conexao.js';
 import { temCabo } from '../carro/ds2.js';
 import { gravando, tempoGravado } from '../carro/gravador.js';
 import { afer, comecaAfer, paraAfer } from '../carro/gps.js';
@@ -224,7 +224,7 @@ function pintaCod() {
 acao({
   vaiConectar() {
     ir('painel');
-    import('../carro/conexao.js').then(m => m.ligaVgate());
+    ligaVgate();
   },
   limpaAvisos() {
     limpaAvisos();
@@ -687,15 +687,14 @@ tela('diagnostico/cabo', {
 acao({
   vaiCabo() {
     ir('painel');
-    import('../carro/conexao.js').then(m => m.ligaCabo());
+    ligaCabo();
   },
   opCo(e) {
     opCo = opCo ? 0 : 1;
     e.setAttribute('aria-checked', !!opCo);
   },
   async coleta() {
-    const m = await import('../carro/coleta.js'),
-      R = await roda({ n: 'Coleta', roda: m.coleta }, 'co', { acelera: opCo });
+    const R = await roda({ n: 'Coleta', roda: coleta }, 'co', { acelera: opCo });
     if (R) {
       resCo = R;
       abre();
@@ -705,8 +704,7 @@ acao({
     if (resCo) await enviaArquivo(resCo.arquivo.nome, resCo.arquivo.txt, 'application/json', 'Coleta da MS42');
   },
   async descobre() {
-    const m = await import('../carro/coleta.js'),
-      R = await roda({ n: 'Interruptores', roda: m.descobre }, 'in', {});
+    const R = await roda({ n: 'Interruptores', roda: descobre }, 'in', {});
     if (R) {
       resIn = R;
       abre();

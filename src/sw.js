@@ -9,6 +9,7 @@ self.addEventListener('install', e =>
 );
 self.addEventListener('message', e => {
   if (e.data === 'assume') self.skipWaiting();
+  if (e.data === 'versao') e.ports[0].postMessage(VERSAO);
 });
 self.addEventListener('activate', e =>
   e.waitUntil(

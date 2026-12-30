@@ -142,7 +142,7 @@ export const melhorDe = t => {
 export const dino = { fase: 'off', am: [], res: null, erro: null };
 export function armaDino() {
   Object.assign(dino, { fase: 'armado', am: [], res: null, erro: null });
-  rodizio.so = ['r', 'r', 'v', 'r'];
+  rodizio.so = ['r', 'v', 'r', 'acel', 'r']; /* o pedal diz quando começa e acaba a puxada */
   fala('Em terceira marcha, abaixo de duas mil rotações, pise fundo');
   emite('dino');
 }

@@ -17,7 +17,7 @@ import {
 } from '../nucleo/armazem.js';
 import { con, ligado, zeraPicos } from '../nucleo/estado.js';
 import { CANAIS } from '../carro/canais.js';
-import { textoRegistro, elmAtual } from '../carro/conexao.js';
+import { textoRegistro, elmAtual, ligaDemo } from '../carro/conexao.js';
 import { LINK_BLUEFY, EH_IOS, temBluetooth } from '../carro/vgate.js';
 import { temCabo } from '../carro/ds2.js';
 import { NOME_CAIXA, tabela, esqueceMarchas, refazMarchas, odometro, COMBUSTIVEL } from '../carro/motor.js';
@@ -124,12 +124,28 @@ const mini = (id, t) => {
 };
 const cores = (at, ac, nada) =>
   `<div class="cores" role="radiogroup">${nada ? `<button class="pad" role="radio" aria-checked="${!at}" data-ac="${ac}" data-d="">${nada}</button>` : ''}${CORES.map(([c, n]) => `<button role="radio" aria-checked="${(at || '').toLowerCase() === c.toLowerCase()}" aria-label="${n}" style="--c:${c}" data-ac="${ac}" data-d="${c}"></button>`).join('')}<label title="Outra cor"><input type="color" value="${at || '#3D9BFF'}" data-cor="${ac}" aria-label="Outra cor"></label></div>`;
+/* o que forma um painel salvo */
+const PECAS = ['estilo', 'tema', 'cor', 'agulha', 'heroi', 'troca', 'blocos', 'foco', 'pagina'];
+const ESTILOS = { classico: 'Clássico', arcos: 'Arcos', laminas: 'Lâminas' };
+const paineis = () =>
+  secao(
+    'Seus painéis',
+    (aj.paineis.length
+      ? lista(
+          aj.paineis.map(
+            (x, i) =>
+              `<div class="ln"><button class="pn" data-ac="usaPainel" data-d="${i}"><b>${esc(x.n)}</b><small>${TEMAS[x.v.tema] ? TEMAS[x.v.tema].n : ''}, ${ESTILOS[x.v.estilo] || ''}</small></button><button class="ib" data-ac="tiraPainel" data-d="${i}" aria-label="Apagar ${esc(x.n)}">${icone('fecha')}</button></div>`,
+          ),
+        )
+      : '') + `<div class="bts">${botao('Salvar o painel atual', 'salvaPainel', { i: 'mais' })}</div>`,
+    aj.paineis.length ? '' : 'Guarda estilo, tema, cores e leituras com um nome, para trocar com um toque.',
+  );
 tela('ajustes/aparencia', {
   titulo: 'Aparência',
   html: () => {
     const t = tema(),
       f = aj.foco;
-    return `${secao(
+    return `${aj.paineis.length ? paineis() : ''}${secao(
       'Estilo dos relógios',
       opcoes('estilo', [
         ['classico', 'Clássico'],
@@ -147,7 +163,7 @@ tela('ajustes/aparencia', {
           )
           .join('')}</div>`,
       )}
-      ${secao('Cor do tema', cores((aj.cor || {})[t.id], 'corTema', 'Original'))}${secao('Cor do ponteiro', cores(aj.agulha, 'corAgulha', 'Do tema'))}
+      ${secao('Cor do tema', cores((aj.cor || {})[t.id], 'corTema', 'Original'))}${secao('Cor do ponteiro', cores(aj.agulha, 'corAgulha', 'Do tema'))}${aj.paineis.length ? '' : paineis()}
       ${secao(
         'Tela',
         opcoes('claro', [
@@ -182,6 +198,42 @@ tela('ajustes/aparencia', {
       if (s.dataset.cor === 'corAgulha') mudaAj('agulha', s.value);
       if (s.dataset.cor) refazT();
     });
+  },
+});
+acao({
+  salvaPainel() {
+    folha(
+      'Salvar o painel atual',
+      `${campo('pnN', 'Nome', { v: TEMAS[tema().id].n, max: 24 })}<div class="bts">${botao('Salvar', 'gravaPainel', { tipo: 'pri' })}</div>`,
+    );
+  },
+  gravaPainel() {
+    const n = $('#pnN').value.trim();
+    if (!n) {
+      diz('Escreva um nome.');
+      return;
+    }
+    const v = JSON.parse(JSON.stringify(Object.fromEntries(PECAS.map(k => [k, aj[k]]))));
+    aj.paineis = [{ n, v }, ...aj.paineis.filter(x => x.n !== n)].slice(0, 12);
+    salvaAj();
+    fechaFolha();
+    refazT();
+    diz('Painel salvo.');
+  },
+  usaPainel(e, i) {
+    const x = aj.paineis[+i];
+    if (!x) return;
+    for (const k of PECAS) if (x.v[k] !== undefined) aj[k] = JSON.parse(JSON.stringify(x.v[k]));
+    mudaAj('tema', aj.tema);
+    refazT();
+    diz(`Painel ${x.n} em uso.`);
+  },
+  async tiraPainel(e, i) {
+    if (await confirma('Apagar este painel?', 'O painel em uso não muda.', 'Apagar')) {
+      aj.paineis.splice(+i, 1);
+      salvaAj();
+      refazT();
+    }
   },
 });
 const refazT = () => {
@@ -487,7 +539,7 @@ acao({
 tela('ajustes/sobre', {
   titulo: 'Sobre',
   html: () =>
-    `<div class="heroi"><h2>Azure ${__VERSAO__}</h2><p>Painel e diagnóstico para a BMW E46 323i com central MS42.</p></div><div class="bts">${versaoPronta() ? botao('Atualizar agora', 'atualiza', { tipo: 'pri' }) : botao('Procurar atualização', 'procura')}</div>${secao('', lista([`<a class="ln" href="classico/"><span class="lt"><b>Abrir a versão anterior</b><small>A de 29/12, com os mesmos dados. Para voltar, use o botão de voltar do navegador.</small></span>${icone('segue', 'sg')}</a>`, linha({ t: 'Ver a demonstração', d: 'Carro simulado, para conhecer as telas', ac: 'vaiDemo' })]))}${secao('Créditos', '<p class="ds">Letra B612, da Airbus, licença OFL. Mapas e ruas © colaboradores do OpenStreetMap; rotas pelo OSRM, buscas pelo Nominatim e limites pela Overpass API.</p>')}<p class="ds">As leituras ajudam a entender o carro, mas não substituem o scanner da oficina. Use o celular no suporte e olhe a rua.</p>`,
+    `<div class="heroi"><h2>Azure ${__VERSAO__}</h2><p>Painel e diagnóstico para a BMW E46 323i com central MS42. Montagem ${__MONTAGEM__}.</p></div><div class="bts">${versaoPronta() ? botao('Atualizar agora', 'atualiza', { tipo: 'pri' }) : botao('Procurar atualização', 'procura')}</div>${secao('', lista([`<a class="ln" href="classico/"><span class="lt"><b>Abrir a versão anterior</b><small>A de 29/12, com os mesmos dados. Para voltar, use o botão de voltar do navegador.</small></span>${icone('segue', 'sg')}</a>`, linha({ t: 'Ver a demonstração', d: 'Carro simulado, para conhecer as telas', ac: 'vaiDemo' })]))}${secao('Créditos', '<p class="ds">Letra B612, da Airbus, licença OFL. Mapas e ruas © colaboradores do OpenStreetMap; rotas pelo OSRM, buscas pelo Nominatim e limites pela Overpass API.</p>')}<p class="ds">As leituras ajudam a entender o carro, mas não substituem o scanner da oficina. Use o celular no suporte e olhe a rua.</p>`,
 });
 acao({
   async procura(e) {
@@ -499,6 +551,6 @@ acao({
   },
   vaiDemo() {
     location.hash = '#/painel';
-    import('../carro/conexao.js').then(m => m.ligaDemo());
+    ligaDemo();
   },
 });

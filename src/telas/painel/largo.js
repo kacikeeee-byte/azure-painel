@@ -2,7 +2,7 @@
 import { limita, fx } from '../../nucleo/util.js';
 import { le, nivel } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
-import { vermelho, giroTroca, marcha } from '../../carro/motor.js';
+import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 import { Trilha, Mola, COR, apagado, vermelhoApagado } from './anel.js';
 
 const G = Math.PI / 180;
@@ -205,7 +205,7 @@ export class Largo {
         r = le('r'),
         m = marcha();
       this.t1('vel', v == null ? '—' : String(Math.round(v)));
-      this.t1('mar', m == null ? '—' : typeof m === 'number' ? m + 'ª' : m);
+      this.t1('mar', m == null ? (r != null && !tabela().t.length ? '' : '—') : typeof m === 'number' ? m + 'ª' : m);
       this.t1(
         'rot',
         r == null ? '— rpm' : (this.tr.r ? Math.round(this.tr.r.mola.x * 700) * 10 : Math.round(r / 10) * 10) + ' rpm',

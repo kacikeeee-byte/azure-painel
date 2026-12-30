@@ -4,6 +4,14 @@
   "private": true,
   "description": "Painel OBD2 para a BMW E46 323i (MS42): Vgate por Bluetooth ou cabo K+DCAN",
   "type": "module",
-  "scripts": { "monta": "node monta.mjs", "teste": "node --test testes/unidade.test.js", "tela": "node testes/tela.mjs" },
-  "devDependencies": { "esbuild": "^0.24.0" }
+  "scripts": {
+    "monta": "node monta.mjs",
+    "teste": "node --test testes/unidade.test.js",
+    "tela": "node monta.mjs --teste && node testes/tela.mjs",
+    "confere": "eslint src testes monta.mjs",
+    "publica": "sh ferramentas/publica.sh"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
 }

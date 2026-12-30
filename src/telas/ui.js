@@ -70,12 +70,15 @@ export const vazio = (t, d, b = '') => `<div class="vz"><b>${t}</b><p>${d}</p>${
 
 /* ---------- mensagem curta ---------- */
 let tm = null;
-export function diz(t, ms = 3200) {
+/** `extra`: HTML de um botão ao lado do texto. */
+export function diz(t, ms = 3200, extra = '') {
   const m = $('#diz');
   m.textContent = t;
+  if (extra) m.insertAdjacentHTML('beforeend', extra);
+  m.classList.toggle('ac', !!extra);
   m.classList.add('v');
   clearTimeout(tm);
-  tm = setTimeout(() => m.classList.remove('v'), ms);
+  tm = setTimeout(() => m.classList.remove('v', 'ac'), ms);
 }
 
 /* ---------- folha que sobe de baixo ---------- */

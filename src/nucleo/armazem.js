@@ -96,6 +96,7 @@ const PADRAO = {
   blocos: ['agua', 'bat', 'adm', 'carga', 'acel', 'avanco', 'maf', 'cons', 'stft1', 'ltft1', 'stft2', 'ltft2'],
   foco: { a: 'v', b: 'r', c: 'g' },
   hud: 0,
+  paineis: [],
   claro: 'auto',
   noite: 'auto',
   refs: 1,

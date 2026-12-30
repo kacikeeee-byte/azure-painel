@@ -3,7 +3,7 @@ import { limita, fx } from '../../nucleo/util.js';
 import { aj } from '../../nucleo/armazem.js';
 import { le, nivel, normalAgora, foraDoNormal } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
-import { vermelho, giroTroca, marcha } from '../../carro/motor.js';
+import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 
 const N = 24;
 /** Fila de luzes de troca: enche nos 2.400 rpm antes do ponto e pisca ao chegar nele. */
@@ -33,6 +33,7 @@ class Luzes {
 const texto = k => {
   if (k === 'g') {
     const m = marcha();
+    if (m == null && le('r') != null && !tabela().t.length) return ''; // ainda aprendendo o câmbio
     return m == null ? '—' : typeof m === 'number' ? m + 'ª' : m;
   }
   const x = le(k);
@@ -169,6 +170,11 @@ export class Foco {
       if (e.dataset.t !== String(n)) {
         e.dataset.t = n;
         this.ajusta(e, i, n);
+      }
+      if (k === 'g') {
+        const t = v === '' ? 'Aprendendo as marchas' : 'Marcha',
+          sm = e.nextElementSibling;
+        if (sm.textContent !== t) sm.textContent = t;
       }
       const nv = k === 'g' ? '' : nivel(k);
       if (e.nv !== nv) {

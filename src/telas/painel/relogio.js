@@ -17,7 +17,7 @@ let uid = 0;
 
 /* escala de cada relógio grande */
 const ESCALA = {
-  r: { min: 0, max: 7000, n: 70, cada: 1000, medio: 500, menor: 100, num: x => x / 1000, rot: '×1000 rpm' },
+  r: { min: 0, max: 7000, n: 70, cada: 1000, medio: 500, menor: 250, num: x => x / 1000, rot: '×1000 rpm' },
   v: { min: 0, max: 260, n: 52, cada: 40, medio: 20, menor: 10, num: x => x, rot: 'km/h' },
 };
 
@@ -45,7 +45,6 @@ export class Grande {
       const a = ang(x),
         g = x % e.cada === 0,
         m = !g && x % e.medio === 0;
-      if (canal === 'r' && !g && !m && x % 200) continue;
       s += g ? risco(a, 79, 87.5, 2.4, tk) : m ? risco(a, 81.5, 87.5, 1.4, tk) : risco(a, 84, 87.5, 0.9, fr);
     }
     for (let x = e.min; x <= e.max; x += e.cada) {

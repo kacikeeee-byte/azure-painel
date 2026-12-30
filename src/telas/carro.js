@@ -411,3 +411,13 @@ tela('carro/bateria', {
     return ouve('ajustes', f);
   },
 });
+
+/* ---------- fim da viagem ---------- */
+ouve('viagem', v => {
+  if (v && !v.demo)
+    diz(
+      `Viagem de ${fx(v.dist, 1)} km em ${dura(v.dur)}.`,
+      9000,
+      botao('Ver', null, { ir: 'carro/viagem/' + v.d, tipo: 'txt' }),
+    );
+});

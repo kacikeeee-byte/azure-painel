@@ -87,6 +87,9 @@ ouve('entrou', calado => {
 });
 
 /* ---------- montagem ---------- */
+/** Espelha a página Foco para refletir no para-brisa, só com leituras ao vivo. */
+const espelha = () =>
+  document.body.classList.toggle('hud', montado && pg === 'foco' && !!aj.hud && con.estado === 'on');
 const leituraDe = l => (aj.troca || {})[l] || l;
 function clima() {
   const t = tema(),
@@ -110,6 +113,8 @@ function monta() {
   pal.dataset.pg = pg;
   pal.dataset.estilo = pg === 'relogios' ? aj.estilo : pg;
   document.querySelector('.painel').dataset.pg = pg;
+  document.querySelector('.painel').classList.toggle('largo', aj.estilo !== 'classico');
+  espelha();
   if (pg === 'digital') pecas = [new Digital(pal, { ret: r })];
   else if (pg === 'foco') pecas = [new Foco(pal)];
   else if (pg === 'mapa') pecas = [new Mapa(pal, c)];
@@ -135,8 +140,10 @@ function monta() {
   arruma();
 }
 function arruma() {
-  const pal = $('#palco');
+  const pal = $('#palco'),
+    luz = $('#luzes');
   if (!pal || !pecas.length) return;
+  luz.style.top = '';
   const w = pal.clientWidth,
     h = pal.clientHeight;
   if (w < 50 || h < 50) return;
@@ -186,6 +193,7 @@ function arruma() {
       });
     }
     if (tem) faixa = [cx - larg / 2, y + D + 6, larg, 38];
+    luz.style.top = pal.offsetTop + y + D - 32 + 'px'; /* no vão entre os dois relógios, embaixo */
   }
   reg.hidden = !faixa;
   if (faixa)
@@ -202,19 +210,19 @@ let rg = { t: 0, b: null };
 function regua() {
   const e = $('.regua');
   if (!e || e.hidden) return;
+  const larga = !ret() && e.clientWidth > 620;
   if (Date.now() - rg.t > 10000) rg = { t: Date.now(), b: bordo() };
   const v = resumoAtual(),
     L = [
       ['Consumo', le('cons') != null ? fx(le('cons'), 1) + ' km/l' : '—'],
-      ret()
-        ? ['Viagem', v ? fx(v.dist, 1) + ' km' : '—']
-        : ['Média da viagem', v && v.kml ? fx(v.kml, 1) + ' km/l' : '—'],
+      ...(ret() ? [['Viagem', v ? fx(v.dist, 1) + ' km' : '—']] : []),
+      ...(larga ? [['Média da viagem', v && v.kml ? fx(v.kml, 1) + ' km/l' : '—']] : []),
       ['Autonomia', rg.b && rg.b.aut != null ? milhar(rg.b.aut) + ' km' : '—'],
       ...(ret() ? [] : [['Hora', hora(Date.now())]]),
     ],
     h = L.map(([n, x]) => `<span><small>${n}</small><b>${x}</b></span>`).join('');
-  if (h !== rg.h) {
-    rg.h = h;
+  if (e.dataset.h !== h) {
+    e.dataset.h = h;
     e.innerHTML = h;
   }
 }
@@ -539,6 +547,7 @@ ouve('replay', R => {
 ouve('conexao', () => {
   cartaz();
   cabeca();
+  espelha();
 });
 ouve('gravador', cabeca);
 ouve('aviso', cabeca);
@@ -570,7 +579,7 @@ tela('painel', {
     montado = false;
     for (const p of pecas) if (p.sai) p.sai();
     pecas = [];
-    document.body.classList.remove('imerso');
+    document.body.classList.remove('imerso', 'hud');
     rodizio.visiveis = new Set();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;

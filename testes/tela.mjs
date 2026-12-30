@@ -6,7 +6,9 @@ const filtro = process.argv[2] || '',
   S = await servidor('site'),
   nav = await chromium.launch({ args: ['--no-sandbox'] }),
   T = [];
+/* os testes que imitam uma volta de carro inteira só rodam com: node testes/tela.mjs lento */
 const teste = (nome, f) => {
+  if (nome.startsWith('lento') && !filtro.startsWith('lento')) return;
   if (nome.includes(filtro)) T.push([nome, f]);
 };
 const com = (fn, x, aj = {}) =>
@@ -370,6 +372,190 @@ teste('ajustes da versão antiga são aproveitados', async () => {
   assert.match(await p.innerText('.pagina'), /200\.025 km/);
   return p;
 });
+teste('salva um painel com nome e volta a ele com um toque', async () => {
+  const p = await abre();
+  await vai(p, 'ajustes/aparencia');
+  await p.click('[data-ac=escolheTema][data-d=oni]');
+  await p.click('[data-op=estilo][data-v=arcos]');
+  await p.click('[data-ac=salvaPainel]');
+  await p.fill('#pnN', 'Noite na <b>pista</b>');
+  await p.click('[data-ac=gravaPainel]');
+  await p.click('[data-ac=escolheTema][data-d=azure]');
+  await p.click('[data-op=estilo][data-v=classico]');
+  await p.reload();
+  await p.waitForSelector('[data-ac=usaPainel]');
+  assert.match(await p.innerText('[data-ac=usaPainel]'), /Noite na <b>pista<\/b>/);
+  await p.click('[data-ac=usaPainel]');
+  assert.deepEqual(await p.evaluate(() => [__azure.aj.tema, __azure.aj.estilo]), ['oni', 'arcos']);
+  await vai(p, 'painel');
+  await p.waitForSelector('.lg.arcos');
+  return p;
+});
+teste('Foco espelha só com leituras ao vivo', async () => {
+  const p = await conecta({ b: 1 }, { pagina: 'foco', hud: 1 });
+  await ligado(p);
+  const tem = () => p.evaluate(() => document.body.classList.contains('hud'));
+  assert.equal(await tem(), true);
+  await vai(p, 'ajustes/conexao');
+  assert.equal(await tem(), false);
+  await p.click('[data-ac=desliga]');
+  await vai(p, 'painel');
+  assert.equal(await tem(), false);
+  return p;
+});
+teste('procura atualização mesmo sem modo offline', async () => {
+  const p = await abre({
+    antes: `Object.defineProperty(navigator, 'serviceWorker', { value: undefined }); delete Navigator.prototype.serviceWorker;`,
+  });
+  await vai(p, 'ajustes/sobre');
+  await p.click('[data-ac=procura]');
+  await espera(p, () => /já está na versão mais nova/.test(document.querySelector('#diz').textContent));
+  await p.route('**/index.html', r =>
+    r.fulfill({ contentType: 'text/html', body: '<script src="app.js?v=ffff0000"></script>' }),
+  );
+  await p.click('[data-ac=procura]');
+  await p.waitForSelector('[data-ac=atualiza]');
+  return p;
+});
+/* motorista de mentira: lê o passo na tela e obedece */
+const obedece = `;setInterval(() => { const X = window.V || window.K, t = document.querySelector('#chT')?.textContent || ''; if (!X) return; const a = { 'Motor desligado': [0, 0], 'Ligue o motor': [750, 0], 'Marcha lenta': [750, 0], '2.000 rpm': [2010, 0], '3.000 rpm': [3020, 0], 'Solte o acelerador': [760, 0], 'Dirija normalmente': [2400, 60], 'Segure em 2.500 rpm': [2500, 0], 'Dê a partida': [900, 0] }[t]; if (a) { X.r += (a[0] - X.r) * 0.4; X.v += (a[1] - X.v) * 0.3; } }, 200); navigator.geolocation.watchPosition = ok => { setInterval(() => ok({ coords: { latitude: -23.4, longitude: -51.9, accuracy: 5, speed: ((window.V || window.K).v * 0.96) / 3.6, heading: 90 } }), 500); return 1; };`;
+const arquivoDe = async (p, botao) => {
+  const d = p.waitForEvent('download');
+  await p.click(botao);
+  const f = await (await d).path();
+  return JSON.parse((await import('node:fs')).readFileSync(f, 'utf8'));
+};
+for (const [n, f, b, modo] of [
+  ['Vgate', vgate, 'vgate', 'vgate'],
+  ['cabo', cabo, 'cabo', 'cabo'],
+])
+  teste('lento: teste no carro completo pelo ' + n, async () => {
+    const p = await abre({ antes: com(f, { b: 1 }) + obedece });
+    await p.click(`[data-ac=${b}]`);
+    await ligado(p);
+    await vai(p, 'diagnostico/teste/tc');
+    await p.click('[data-ac=comecaTeste]');
+    await espera(p, () => document.querySelector('#cheia').hidden, 420000);
+    const t = await p.innerText('.pagina');
+    assert.match(t, /Marcha lenta: 7\d\d rpm/);
+    assert.match(t, /Velocímetro contra GPS: \+4/);
+    const j = await arquivoDe(p, '[data-ac=enviaTeste]');
+    assert.equal(j.modo, modo);
+    assert.ok(j.amostras.length > 300, 'amostras ' + j.amostras.length);
+    assert.ok(Math.abs(j.resumo.M.r2.r - 2010) < 60);
+    assert.ok(Math.abs(j.resumo.M.r3.r - 3020) < 60);
+    if (modo === 'cabo') assert.ok(j.amostras.some(a => a.h && a.h.startsWith('12 ')));
+    return p;
+  });
+teste('lento: check-up acha ar falso', async () => {
+  const p = await conecta({ b: 1 });
+  await p.evaluate(obedece);
+  await ligado(p);
+  await p.evaluate(() => {
+    setInterval(() => {
+      V.lt = V.r > 1500 ? 4 : 15;
+    }, 100);
+  });
+  await vai(p, 'diagnostico/teste/ck');
+  await p.click('[data-ac=comecaTeste]');
+  await espera(p, () => document.querySelector('#cheia').hidden, 120000);
+  assert.match(await p.innerText('.pagina'), /padrão de ar falso/);
+  return p;
+});
+teste('lento: coleta pelo cabo gera o arquivo', async () => {
+  const p = await abre({ antes: com(cabo) + obedece });
+  await p.click('[data-ac=cabo]');
+  await ligado(p);
+  await vai(p, 'diagnostico/cabo');
+  await p.click('[data-ac=coleta]');
+  await espera(p, () => document.querySelector('#cheia').hidden, 150000);
+  const j = await arquivoDe(p, '[data-ac=enviaCo]');
+  assert.ok(j.amostras.length > 100);
+  assert.ok(Object.keys(j.tel).includes('0B 03'));
+  return p;
+});
+teste('lento: 0 a 100, frenagem e 402 m com erro pequeno', async () => {
+  const p = await conecta();
+  await ligado(p);
+  await p.evaluate(() => {
+    window.corre = (a0, dur, f) => {
+      const t0 = performance.now();
+      const i = setInterval(() => {
+        const t = (performance.now() - t0) / 1000;
+        V.v = f(t);
+        V.r = 1500 + V.v * 30;
+        if (t > dur) clearInterval(i);
+      }, 20);
+    };
+  });
+  await vai(p, 'desempenho/medir/0100');
+  await p.click('[data-ac=armaMed]');
+  await p.waitForTimeout(1500);
+  await p.evaluate(() => corre(0, 11, t => Math.min(112, t * 12.5)));
+  await espera(p, () => (JSON.parse(localStorage.getItem('azp_recordes') || '{}')['0100'] || []).length, 20000);
+  const t = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_recordes'))['0100'][0].t);
+  assert.ok(Math.abs(t - 8) < 0.35, '0 a 100 em ' + t);
+  await p.waitForTimeout(3500);
+  await vai(p, 'desempenho/medir/1000');
+  await p.click('[data-ac=armaMed]');
+  await p.waitForTimeout(1500);
+  await p.evaluate(() => corre(112, 6, t => Math.max(0, 112 - t * 32)));
+  await espera(p, () => (JSON.parse(localStorage.getItem('azp_recordes') || '{}')['1000'] || []).length, 20000);
+  const f = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_recordes'))['1000'][0]);
+  assert.ok(Math.abs(f.t - 3.125) < 0.3, '100 a 0 em ' + f.t);
+  assert.ok(Math.abs(f.dist - 43.4) < 4, 'distância ' + f.dist);
+  await p.waitForTimeout(4000); // a rampa anterior ainda está mandando zero
+  await vai(p, 'desempenho/medir/402');
+  await p.click('[data-ac=armaMed]');
+  await p.waitForTimeout(1500);
+  await p.evaluate(() => corre(0, 18, t => Math.min(200, t * 12.5)));
+  await espera(p, () => (JSON.parse(localStorage.getItem('azp_recordes') || '{}')['402'] || []).length, 30000);
+  const q = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_recordes'))['402'][0]);
+  assert.ok(Math.abs(q.t - Math.sqrt((2 * 402.336) / (12.5 / 3.6))) < 0.4, '402 m em ' + q.t);
+  return p;
+});
+teste('lento: dinamômetro acha a potência de uma aceleração conhecida', async () => {
+  const p = await conecta();
+  await ligado(p);
+  await vai(p, 'desempenho/dino');
+  await p.click('[data-ac=armaDino]');
+  await p.evaluate(() => {
+    const k = 23.1,
+      t0 = performance.now();
+    V.acel = 95;
+    const i = setInterval(() => {
+      const t = (performance.now() - t0) / 1000,
+        r = 1700 + 560 * t;
+      V.r = r;
+      V.v = (r * k) / 1000;
+      if (r > 6500) clearInterval(i);
+    }, 20);
+  });
+  await espera(p, () => JSON.parse(localStorage.getItem('azp_dino') || '[]').length, 25000);
+  const d = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_dino'))[0]);
+  /* conta exata a 5.500 rpm: massa 1530, 0,56 mil rpm/s, 23,1 km/h por mil */ const v = (5500 * 23.1) / 3600,
+    ac = (560 * 23.1) / 3600,
+    cv = (((1530 * 1.05 * ac + 0.5 * 1.2 * 0.62 * v * v + 0.015 * 1530 * 9.81) * v) / 1000 / 0.85) * 1.36,
+    m = d.c.find(x => x.r === 5500);
+  assert.ok(Math.abs(m.cv / cv - 1) < 0.08, `${m.cv} contra ${cv}`);
+  return p;
+});
+teste('lento: voltas pelo GPS na demonstração', async () => {
+  const p = await abre({
+    antes: `localStorage.setItem('azp_aj', JSON.stringify({ noite: 'nunca', sons: 0, voz: 0, manutPronta: 1 }))`,
+  });
+  await p.click('[data-ac=demo]');
+  await ligado(p);
+  await vai(p, 'desempenho/voltas');
+  await espera(p, () => !/Procurando/.test(document.querySelector('#vtD').textContent), 10000);
+  await p.waitForTimeout(1500);
+  await p.click('[data-ac=marcaLinha]');
+  await espera(p, () => /Volta 1/.test(document.querySelector('.pagina').innerText), 200000);
+  await p.waitForTimeout(3000);
+  await p.screenshot({ path: '/tmp/voltas.png' });
+  return p;
+});
+
 const ROTAS = [
   'painel',
   'carro',
@@ -447,7 +633,7 @@ let ruins = 0;
 const fila = [...T],
   ini = Date.now();
 await Promise.all(
-  Array.from({ length: 6 }, async () => {
+  Array.from({ length: filtro.startsWith('lento') ? 3 : 6 }, async () => {
     for (let x; (x = fila.shift());) {
       const [n, f] = x;
       let p = null;

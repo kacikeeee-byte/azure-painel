@@ -38,3 +38,16 @@ Abertura animada, temas anos 80 / LCD / âmbar, fundos de carbono/couro/alumíni
 10. `aplicaNoite` criava um novo temporizador a cada minuto.
 11. 38 temporizadores e 4 laços de desenho rodando sempre, mesmo desconectado.
 12. Arquivos sempre buscados da internet primeiro: com sinal fraco o app demorava a abrir.
+
+## Falhas achadas depois, pelos testes no navegador
+13. A conferência automática das sondas (a cada 10 minutos, na estrada) tomava o adaptador por 15 s: o painel ficava em branco e a viagem era dada como encerrada. Agora as sondas são lidas intercaladas com o painel, um banco de cada vez.
+14. Reconectar na estrada com o pedal parado parecia corte de combustível e o consumo saía zero. A posição de repouso do pedal passou a ficar guardada.
+15. A puxada do dinamômetro não acompanhava o pedal: podia começar sozinha em velocidade constante.
+16. Falta de leitura era tratada como motor desligado.
+
+## Como foi conferido
+- 17 testes de contas e protocolo, 35 no navegador (Chromium) e 7 longos (volta completa simulada pelo Vgate e pelo cabo).
+- Todas as telas em 6 tamanhos, claro e escuro, sem nada fora da tela.
+- As mesmas telas no WebKit 2.52, o motor do iPhone.
+- Troca da versão antiga para a nova com o modo offline antigo instalado.
+- Falta: carro de verdade.
