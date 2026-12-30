@@ -631,9 +631,6 @@ input[type='range'] {
 .sgs i.a {
   background: var(--azul);
 }
-.sgs i.mc {
-  background: var(--txt);
-}
 .sgs.ok i.a {
   background: var(--ok);
 }
@@ -1021,7 +1018,7 @@ body:not(.ret) .painel.largo[data-pg='relogios'] #luzes {
   top: 84%;
   font-size: calc(var(--d) * 0.08);
 }
-.gr .n3.p-cons,
+.gr .n3.p-med,
 .gr .n3.p-tq {
   top: 86.4%;
   font-size: calc(var(--d) * 0.05);

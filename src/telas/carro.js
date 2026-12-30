@@ -13,7 +13,7 @@ import {
   revisoes,
 } from '../carro/viagem.js';
 import { odometro, acertaOdometro } from '../carro/motor.js';
-import { medida } from '../carro/consumo.js';
+import { media } from '../carro/consumo.js';
 import { notaBat } from '../carro/vigias.js';
 import { tela, volta as sobe, abre } from './rotas.js';
 import {
@@ -85,14 +85,14 @@ tela('carro', {
       p = rv.find(m => m.falta != null),
       bt = ler('batRep', [])[0],
       nb = bt && notaBat(bt.v),
-      md = medida();
+      md = media();
     return `<div id="cTopo">${r.topo}</div><div class="bts">${botao('Abasteci', 'abasteci', { tipo: 'pri', i: 'bomba' })}</div><div id="cAgora">${r.agora}</div>${r.mes}${secao(
       '',
       lista([
         linha({
-          t: 'Consumo',
+          t: 'Consumo médio',
           ir: 'carro/consumo',
-          v: md.km >= 0.3 && md.l > 0.01 ? fx(md.km / md.l, 1) + ' km/l' : 'medir',
+          v: md == null ? 'medir' : fx(md, 1) + ' km/l',
         }),
         linha({ t: 'Viagens', ir: 'carro/viagens', v: vs.length ? String(vs.length) : 'nenhuma' }),
         linha({

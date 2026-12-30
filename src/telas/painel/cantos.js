@@ -1,28 +1,30 @@
 /* Leituras nos cantos do painel. Tocar numa delas mostra o detalhe e deixa trocar. */
 import { limita } from '../../nucleo/util.js';
 import { aj } from '../../nucleo/armazem.js';
-import { tanque, consumoAgora } from '../../carro/consumo.js';
+import { tanque, media } from '../../carro/consumo.js';
 import { CANAIS } from '../../carro/canais.js';
 import { EXTRAS, leitura } from './leitura.js';
 
 /* o que aparece em cada lugar enquanto a pessoa não escolhe:
    c = cantos de Arcos e Lâminas deitados, b = fila de baixo deles em pé, p = ao lado do relógio grande em pé */
 const PADRAO = {
-  c0: 'cons',
-  c1: 'media',
+  c0: 'med',
+  c1: 'viagem',
   c2: 'aut',
   c3: 'hora',
-  b0: 'cons',
-  b1: 'media',
+  b0: 'med',
+  b1: 'viagem',
   b2: 'aut',
-  p0: 'cons',
-  p1: 'media',
+  p0: 'med',
+  p1: 'aut',
 };
-/** Leitura de um canto. Sem tanque registrado a autonomia não existe, então entra a distância da viagem. */
+/* sem tanque registrado não existe autonomia */
+const SEM_TANQUE = { c2: 'adm', b2: 'hora', p1: 'viagem' };
+/** Leitura de um canto. */
 export function noCanto(l) {
   const k = (aj.troca || {})[l];
   if (k && (CANAIS[k] || EXTRAS[k])) return k;
-  return PADRAO[l] === 'aut' && !tanque() ? 'viagem' : PADRAO[l];
+  return (SEM_TANQUE[l] && !tanque() && SEM_TANQUE[l]) || PADRAO[l];
 }
 export class Cantos {
   constructor(pai, lugares) {
@@ -74,8 +76,8 @@ export class Cantos {
     return false;
   }
 }
-/** Parte cheia do arco de consumo, de 0 a 1. Parado não acende: km/l não existe. */
-export const partePorConsumo = () => {
-  const c = consumoAgora();
-  return c && !c.parado ? limita(c.x / 20, 0, 1) : null;
+/** Parte cheia do arco de consumo, de 0 a 1. */
+export const parteDaMedia = () => {
+  const m = media();
+  return m == null ? null : limita(m / CANAIS.med.max, 0, 1);
 };

@@ -29,7 +29,7 @@ import { Grande, Pequeno } from './relogio.js';
 import { Largo } from './largo.js';
 import { Cantos } from './cantos.js';
 import { comBase } from './leitura.js';
-import { tanque, mediaViagem } from '../../carro/consumo.js';
+import { tanque, media } from '../../carro/consumo.js';
 import { Digital, Foco } from './digital.js';
 import { Mapa, zoomMapa } from './mapa.js';
 
@@ -133,13 +133,13 @@ function monta() {
             canal: aj.heroi === 'v' ? 'v' : 'r',
             centro: aj.heroi === 'v' ? 'r' : 'v',
             pe: 'g',
-            vao: 'cons',
+            vao: 'med',
             ...c,
           }),
         ]
       : [
           new Grande(pal, { canal: 'v', centro: 'v', ...(tanque() ? { pe: 'tq', vao: 'tq' } : { pe: 'km' }), ...c }),
-          new Grande(pal, { canal: 'r', centro: 'g', pe: 'cons', vao: 'cons', ...c }),
+          new Grande(pal, { canal: 'r', centro: 'g', pe: 'med', vao: 'med', ...c }),
         ];
     for (const l of LUGARES) pecas.push(new Pequeno(pal, { lugar: l, canal: leituraDe(l), ...c }));
     if (r) pecas.push(new Cantos(pal, ['p0', 'p1']));
@@ -150,7 +150,7 @@ function monta() {
       ? pecas[0].canais()
       : aj.estilo !== 'classico'
         ? ['r', 'v', 'agua', 'bat', ...pecas[1].canais()]
-        : ['r', 'v', 'cons', ...LUGARES.map(leituraDe), ...(r ? pecas[7].canais() : [])];
+        : ['r', 'v', 'med', ...LUGARES.map(leituraDe), ...(r ? pecas[7].canais() : [])];
   rodizio.visiveis = comBase(vis);
   document.querySelectorAll('.pontos button').forEach(b => b.setAttribute('aria-current', b.dataset.d === pg));
   arruma();
@@ -260,9 +260,7 @@ function regua() {
     t = tanque(),
     L = [
       ['Viagem', v ? fx(v.dist, 1) + ' km' : '—'],
-      ...(ret()
-        ? []
-        : [[larga ? 'Média da viagem' : 'Média', mediaViagem() == null ? '—' : fx(mediaViagem(), 1) + ' km/l']]),
+      ...(ret() ? [] : [[larga ? 'Consumo médio' : 'Média', media() == null ? '—' : fx(media(), 1) + ' km/l']]),
       ...(ret() && t ? [['Autonomia', t.aut != null ? milhar(t.aut) + ' km' : '—']] : []),
       ['Hora', hora(Date.now())],
     ],

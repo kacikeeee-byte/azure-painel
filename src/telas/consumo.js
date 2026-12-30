@@ -1,14 +1,15 @@
-/* Página Consumo: o de agora, a medição que você zera, as comparações e onde o combustível vai. */
+/* Página Consumo: a média desde que você zerou, as comparações e onde o combustível vai. */
 import { $, fx, real, quando, dura } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { aj, ler } from '../nucleo/armazem.js';
 import { ligado, ehDemo } from '../nucleo/estado.js';
-import { consumoAgora, mediaViagem, medida, zeraMedida, apagaMedida, porVelocidade, acerto } from '../carro/consumo.js';
+import { media, mediaViagem, medida, zeraMedida, apagaMedida, porVelocidade, acerto } from '../carro/consumo.js';
 import { bordo, consumoReal } from '../carro/viagem.js';
 import { tela, abre } from './rotas.js';
 import {
   acao,
   botao,
+  segs,
   linha,
   lista,
   secao,
@@ -22,48 +23,33 @@ import {
   mudaAj,
   pedeCarro,
 } from './ui.js';
+import { CANAIS } from '../carro/canais.js';
 import { nums } from './carro.js';
 
-const CHEIO = 20; /* km/l no fim da barra */
 const litros = l => fx(l, l < 10 ? 2 : 1);
-const mediaDe = m => (m.km >= 0.3 && m.l > 0.01 ? m.km / m.l : null);
-/** Barra de segmentos com a média marcada. */
-export function barra(f, marca, n = 24) {
-  const c = f > 0 ? Math.max(1, Math.round(Math.min(1, f) * n)) : 0,
-    k = marca == null ? -1 : Math.min(n - 1, Math.round(Math.min(1, marca) * n));
-  return `<div class="sgs" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i${i === k ? ' class="mc"' : i < c ? ' class="a"' : ''}></i>`).join('')}</div>`;
-}
-
-function agora() {
-  if (!ligado()) return '';
-  const c = consumoAgora(),
-    md = mediaDe(medida()),
-    tx = !c
-      ? 'Esperando a leitura do ar que entra no motor.'
-      : c.parado
-        ? `Motor ligado com o carro parado${aj.preco ? `. Uma hora assim custa ${real(c.x * aj.preco)}` : ''}.`
-        : md
-          ? `A marca clara é a sua média, <b>${fx(md, 1)} km/l</b>.`
-          : 'Rode mais um pouco para aparecer a média.';
-  return `<div class="heroi"><div class="gd">${c ? c.t : '—'}<small>${c ? c.u : 'km/l'} agora</small></div>${barra(c && !c.parado ? c.x / CHEIO : 0, md && md / CHEIO)}<p>${tx}</p></div>`;
-}
+/** A média em destaque e do que ela é feita. */
 function medicao() {
   const m = medida(),
-    p = m.l > 0.05 ? m.lp / m.l : 0;
-  if (m.l < 0.005)
-    return secao(
-      'Medição',
-      `<p class="ds">Começa sozinha quando o motor liga e continua entre uma viagem e outra, até você zerar.</p>${ligado() ? '' : `<div class="bts">${pedeCarro()}</div>`}`,
-    );
-  return secao(
-    'Medição',
-    `${nums([
-      ['Média', fx(mediaDe(m), 1), 'km/l'],
-      ['Distância', fx(m.km, 1), 'km'],
-      ['Combustível', litros(m.l), 'litros'],
-      aj.preco && ['Gasto', real(m.l * aj.preco)],
-    ])}<p class="ds">Desde ${quando(m.ini)}.${p >= 0.05 ? ` Parado com o motor ligado foi ${fx(p * 100)}% do combustível.` : ''}</p><div class="bts">${botao('Zerar', 'zeraMed')}${aj.preco ? '' : botao('Informar o preço', 'mudaPreco', { tipo: 'txt' })}</div>`,
-  );
+    md = media(),
+    p = m.l > 0.05 && m.lp != null ? m.lp / m.l : 0,
+    nada = m.l < 0.005;
+  return `<div class="heroi"><div class="gd">${fx(md, 1)}<small>km/l de média</small></div>${segs(md == null ? 0 : md / CANAIS.med.max, '', 24)}<p>${
+    md != null
+      ? `Desde ${quando(m.ini)}.`
+      : nada
+        ? 'Começa sozinha quando o motor liga e continua de uma viagem para outra, até você zerar.'
+        : 'A média aparece depois de 1 km rodado.'
+  }</p></div>${
+    nada
+      ? ligado()
+        ? ''
+        : `<div class="bts">${pedeCarro()}</div>`
+      : `${nums([
+          ['Distância', fx(m.km, 1), 'km'],
+          ['Combustível', litros(m.l), 'litros'],
+          aj.preco && ['Gasto', real(m.l * aj.preco)],
+        ])}${p >= 0.05 ? `<p class="ds">Parado com o motor ligado foi ${fx(p * 100)}% do combustível.</p>` : ''}<div class="bts">${botao('Zerar', 'zeraMed')}${aj.preco ? '' : botao('Informar o preço', 'mudaPreco', { tipo: 'txt' })}</div>`
+  }`;
 }
 function comparar(b) {
   const cr = consumoReal(),
@@ -119,21 +105,17 @@ tela('carro/consumo', {
   html: () => {
     const b = bordo(),
       H = ler('consHist', []);
-    return `<div id="csA">${agora()}</div><div id="csM">${medicao()}</div><div id="csC">${comparar(b)}</div>${velocidades()}${parado(b)}
+    return `<div id="csM">${medicao()}</div><div id="csC">${comparar(b)}</div>${velocidades()}${parado(b)}
       ${secao('Precisão', lista([chave('ajBomba', 'Corrigir pela bomba', textoAcerto()), linha({ t: 'Preço do litro', v: aj.preco ? real(aj.preco) : 'informar', ac: 'mudaPreco' }), linha({ t: 'Gasolina que você usa', ir: 'ajustes/carro' })]), 'O consumo é calculado pelo ar que entra no motor.')}
       ${H.length ? secao('Medições anteriores', lista(H.map(m => linha({ t: `${fx(m.km, 1)} km`, d: `${quando(m.d)} até ${quando(m.f)}`, v: fx(m.km / m.l, 1) + ' km/l', ac: 'verMed', dado: String(m.d) })))) : ''}`;
   },
   depois: () => {
     const f = () => {
-        for (const [id, h] of [
-          ['#csA', agora()],
-          ['#csM', medicao()],
-        ]) {
-          const e = $(id);
-          if (e && e.dataset.h !== h) {
-            e.dataset.h = h;
-            e.innerHTML = h;
-          }
+        const h = medicao(),
+          q = $('#csM');
+        if (q && q.dataset.h !== h) {
+          q.dataset.h = h;
+          q.innerHTML = h;
         }
         /* só o número muda sozinho: trocar a lista toda podia engolir um toque */
         const v = mediaViagem(),
@@ -147,9 +129,9 @@ tela('carro/consumo', {
 });
 acao({
   zeraMed() {
-    const guardou = !ehDemo() && medida().km >= 0.3;
+    const guardou = !ehDemo() && media() != null;
     zeraMedida();
-    diz(guardou ? 'Medição zerada. A anterior ficou na lista.' : 'Medição zerada.');
+    diz(guardou ? 'Média zerada. A anterior ficou na lista.' : 'Média zerada.');
     abre();
   },
   async verMed(e, d) {

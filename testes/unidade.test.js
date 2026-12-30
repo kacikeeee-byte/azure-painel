@@ -253,6 +253,13 @@ test('acerto pela bomba compara só o que o app acompanhou', async () => {
   const r = acertoBomba(ab, [{ d: 10, dist: 400, kmc: 400, litros: 15 }]);
   assert.ok(r.ruim && r.f === 1, 'litros digitados errado não mudam a conta');
 });
+test('primeira média: junta as viagens da 2.0.1 e ignora as anteriores', async () => {
+  const { semente } = await import('../src/carro/consumo.js');
+  const v = (d, dist, litros, o = {}) => ({ d, dist, litros, dur: 100, tmov: 80, ...o });
+  const s = semente([v(200, 10, 1), v(300, 20, 2.5, { kmc: 18 }), v(50, 99, 1), v(400, 0.1, 0.5)], 100);
+  assert.deepEqual(s, { ini: 200, km: 28, l: 3.5, t: 160, tp: 40, lp: null });
+  assert.equal(semente([v(50, 99, 1)], 100), null);
+});
 test('velocidade firme: 5 s sem variar mais que 5 km/h', async () => {
   const { firme } = await import('../src/carro/consumo.js');
   const roda = f => {

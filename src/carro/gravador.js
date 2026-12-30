@@ -14,6 +14,7 @@ export const KS = [
   'avanco',
   'maf',
   'cons',
+  'med',
   'lh',
   'stft1',
   'ltft1',

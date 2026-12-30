@@ -1,13 +1,13 @@
-/* Consumo de combustível: o de agora, a medição que você zera, o gasto em cada velocidade e o acerto pela bomba. */
+/* Consumo de combustível: a média desde que você zerou, o imediato, o gasto em cada velocidade e o acerto pela bomba. */
 import { ouve, emite } from '../nucleo/eventos.js';
 import { aj, ler, guardar } from '../nucleo/armazem.js';
-import { le, ligado, ehDemo, con } from '../nucleo/estado.js';
+import { le, poe, ligado, ehDemo, con } from '../nucleo/estado.js';
 import { fx } from '../nucleo/util.js';
 import { vazao, poeAcerto } from './motor.js';
 import { bordo, resumoAtual } from './viagem.js';
 
-/* ---------- agora ---------- */
-/** km/l andando; parado, litros por hora, porque km/l parado seria zero. */
+/* ---------- imediato ---------- */
+/** km/l andando; parado, litros por hora, porque km/l parado seria zero. Só aparece para quem escolher. */
 export function consumoAgora() {
   const v = le('v'),
     h = le('lh'),
@@ -15,10 +15,18 @@ export function consumoAgora() {
   if (v != null && v < 5) return h == null ? null : { x: h, t: fx(h, 1), u: 'l/h', parado: true };
   return c == null ? null : { x: c, t: c >= 29.5 ? '30+' : fx(c, 1), u: 'km/l' };
 }
-/** Média da viagem de agora. No primeiro trecho o número ainda pula demais para valer. */
+/* no primeiro quilômetro a média ainda pula demais para valer, ainda mais com o motor frio */
+const MINIMO = 1;
+/** Média só da viagem de agora. */
 export function mediaViagem() {
   const a = resumoAtual();
-  return a && a.dist >= 0.3 ? a.kml : null;
+  return a && a.dist >= MINIMO ? a.kml : null;
+}
+/** O que o carro está fazendo: quilômetros divididos por litros desde que a medição foi zerada. */
+export function media() {
+  if (con.fonte === 'replay') return le('med');
+  const m = medida();
+  return m.km >= MINIMO && m.l > 0.02 ? m.km / m.l : null;
 }
 /** Tanque para o painel: { f: quanto resta de 0 a 1, aut: km }. Null enquanto não houver um tanque cheio registrado. */
 let tq = { t: 0, v: null };
@@ -40,10 +48,30 @@ ouve('viagem', reTanque);
 const nova = () => ({ ini: Date.now(), km: 0, l: 0, t: 0, tp: 0, lp: 0 });
 export const FAIXAS_VEL = ['20 a 40', '40 a 60', '60 a 80', '80 a 100', '100 a 120', 'acima de 120'];
 const vazias = () => ({ k: Array(6).fill(0), l: Array(6).fill(0) });
-let doCarro = { m: ler('medCons') || nova(), v: ler('consVel') || vazias() },
+/* Primeira vez com a medição: aproveita as viagens feitas com a 2.0.1, para a média aparecer na hora. As de antes ficam
+   de fora: a 2.0 gravava viagem da demonstração, e as mais antigas usavam outra conta. `lp` nulo: gasto parado não medido. */
+export function semente(vs = ler('viagens', []), desde = Date.UTC(2026, 11, 30, 10, 16)) {
+  const V = vs.filter(v => v.d >= desde && v.litros > 0.02 && v.dist >= 0.3),
+    soma = f => V.reduce((s, v) => s + f(v), 0);
+  if (!V.length) return null;
+  return {
+    ini: Math.min(...V.map(v => v.d)),
+    km: soma(v => v.kmc ?? v.dist),
+    l: soma(v => v.litros),
+    t: soma(v => v.tmov),
+    tp: soma(v => Math.max(0, v.dur - v.tmov)),
+    lp: null,
+  };
+}
+let doCarro = { m: ler('medCons') || semente() || nova(), v: ler('consVel') || vazias() },
   daDemo = null;
-const conta = () => (ehDemo() ? (daDemo ||= { m: nova(), v: vazias() }) : doCarro);
-/** Medição em andamento: { ini, km, l, t e tp (segundos andando e parado), lp (litros parado) }. */
+/* a demonstração já começa com uma média, senão ficaria vazia até rodar 1 km */
+const exemplo = () => ({
+  m: { ini: Date.now() - 1.5 * 864e5, km: 38, l: 3.9, t: 3100, tp: 520, lp: 0.24 },
+  v: vazias(),
+});
+const conta = () => (ehDemo() ? (daDemo ||= exemplo()) : doCarro);
+/** Medição em andamento: { ini, km, l, t e tp (segundos andando e parado), lp (litros parado, ou null) }. */
 export const medida = () => conta().m;
 ouve('origem', () => {
   daDemo = null;
@@ -67,7 +95,7 @@ export function zeraMedida() {
   const m = medida();
   if (ehDemo()) daDemo.m = nova();
   else {
-    if (m.km >= 0.3 && m.l > 0.01)
+    if (m.km >= MINIMO && m.l > 0.02)
       guardar(
         'consHist',
         [{ d: m.ini, f: Date.now(), km: m.km, l: m.l, preco: aj.preco || null }, ...ler('consHist', [])].slice(0, 30),
@@ -106,6 +134,8 @@ ouve('quarto', t => {
     ult = [];
     return;
   }
+  const md = media();
+  if (md != null) poe('med', md, 5000);
   /* só conta quando dá para medir: distância sem o combustível conhecido estragaria a média */
   const q = vazao(),
     v = le('v');
@@ -119,7 +149,7 @@ ouve('quarto', t => {
   if (v > 2) m.t += dt;
   else {
     m.tp += dt;
-    m.lp += l;
+    if (m.lp != null) m.lp += l;
   }
   if (firme(ult, t, v) && v >= 20) {
     const i = Math.min(5, Math.floor((v - 20) / 20));

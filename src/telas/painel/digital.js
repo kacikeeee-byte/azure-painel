@@ -106,8 +106,7 @@ export class Digital {
     }
     for (const o of this.b) {
       const c = CANAIS[o.k],
-        x = le(o.k),
-        { t: v, u: un } = leitura(o.k),
+        { t: v, u: un, x } = leitura(o.k),
         f = normalAgora(o.k),
         nv = nivel(o.k) || (aj.refs && foraDoNormal(o.k) ? 'av' : ''),
         pc = y => limita((y - c.min) / (c.max - c.min), 0, 1) * 100,
@@ -181,7 +180,7 @@ export class Foco {
         this.ajusta(e, i, n);
       }
       if (k === 'g' || k === 'cons') {
-        const t = k === 'cons' ? 'Consumo, ' + leitura(k).u : v === '' ? 'Aprendendo as marchas' : 'Marcha',
+        const t = k === 'cons' ? 'Imediato, ' + leitura(k).u : v === '' ? 'Aprendendo as marchas' : 'Marcha',
           sm = e.nextElementSibling;
         if (sm.textContent !== t) sm.textContent = t;
       }

@@ -5,9 +5,9 @@ import { CANAIS, FAIXA_RELOGIO } from '../../carro/canais.js';
 import { EH_E46 } from '../../nucleo/armazem.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 import * as viagem from '../../carro/viagem.js';
-import { tanque, mediaViagem } from '../../carro/consumo.js';
+import { tanque } from '../../carro/consumo.js';
 import { leitura } from './leitura.js';
-import { partePorConsumo } from './cantos.js';
+import { parteDaMedia } from './cantos.js';
 import { tracos, icone } from '../icones.js';
 import { imagem, imagemMini } from '../temas.js';
 import { Anel, Mola, COR, apagado, vermelhoApagado } from './anel.js';
@@ -27,7 +27,7 @@ const ESCALA = {
 
 export class Grande {
   /** canal: 'r' ou 'v'. centro: o que aparece em número no meio ('v', 'r' ou 'g' de marcha). pe: idem, embaixo.
-      vao: o arco que fecha o anel embaixo, como no painel original: 'cons' (consumo) ou 'tq' (tanque). */
+      vao: o arco que fecha o anel embaixo, como no painel original: 'med' (consumo médio) ou 'tq' (tanque). */
   constructor(pai, { canal, centro, pe, vao, t, escuro }) {
     Object.assign(this, { canal, centro, pe, vao, t, escuro });
     const e = (this.e = ESCALA[canal]),
@@ -89,27 +89,18 @@ export class Grande {
   }
   pintaVao() {
     if (!this.anelV) return;
-    let f,
-      m = null,
+    let f = null,
       cor = this.t.luz;
-    if (this.vao === 'cons') {
-      f = partePorConsumo();
-      const md = mediaViagem();
-      if (md != null) m = limita(md / 20, 0, 1);
-    } else {
+    if (this.vao === 'med') f = parteDaMedia();
+    else {
       const t = tanque();
       f = t && t.f;
       if (f != null && f < 0.12) cor = COR.av;
     }
     const ac = f == null ? 0 : Math.max(1, Math.round(f * NV)),
-      im = m == null ? -1 : Math.min(NV - 1, Math.round(m * NV)),
-      at = apagado(this.escuro),
-      marca = this.escuro ? '#fff' : '#0B0D10';
+      at = apagado(this.escuro);
     /* o ângulo cresce da direita para a esquerda, por isso o índice é invertido */
-    this.anelV.pinta(ac + '|' + im + cor, i => {
-      const j = NV - 1 - i;
-      return j === im ? marca : j < ac ? cor : at;
-    });
+    this.anelV.pinta(ac + cor, i => (NV - 1 - i < ac ? cor : at));
   }
   poe({ x, y, d }) {
     Object.assign(this.el.style, { left: x + 'px', top: y + 'px', width: d + 'px', height: d + 'px' });
@@ -122,10 +113,7 @@ export class Grande {
     }
   }
   texto(q) {
-    if (q === 'cons') {
-      const c = leitura('cons');
-      return c.t + ' ' + c.u;
-    }
+    if (q === 'med') return leitura('med').t + ' km/l';
     if (q === 'tq') {
       const t = tanque();
       return t && t.aut != null ? milhar(t.aut) + ' km' : '';
@@ -249,7 +237,8 @@ export class Pequeno {
     this.quadro(0, 0);
   }
   quadro(dt, agora, varre) {
-    const v = le(this.canal),
+    const q = leitura(this.canal),
+      v = q.x,
       c = this.c,
       f = varre != null ? varre : v == null ? 0 : limita((v - c.min) / (c.max - c.min), 0, 1),
       mexe = this.mola.anda(f, dt, 0.002),
@@ -264,7 +253,6 @@ export class Pequeno {
       this.el.classList.toggle('av', nv === 'av');
       this.el.classList.toggle('al', nv === 'al');
     }
-    const q = leitura(this.canal);
     if (q.t !== this.tx) this.n1.textContent = this.tx = q.t;
     if (q.u !== this.un) {
       this.un = q.u;

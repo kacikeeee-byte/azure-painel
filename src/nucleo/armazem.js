@@ -98,7 +98,7 @@ const PADRAO = {
   heroi: 'r',
   pagina: 'relogios',
   troca: {},
-  blocos: ['agua', 'bat', 'adm', 'carga', 'acel', 'avanco', 'maf', 'cons', 'stft1', 'ltft1', 'stft2', 'ltft2'],
+  blocos: ['agua', 'bat', 'adm', 'carga', 'acel', 'avanco', 'maf', 'med', 'stft1', 'ltft1', 'stft2', 'ltft2'],
   foco: { a: 'v', b: 'r', c: 'g' },
   hud: 0,
   paineis: [],
@@ -170,6 +170,17 @@ function importaAntigo() {
   return n;
 }
 export const aj = Object.assign({}, PADRAO, ler('aj') || importaAntigo());
+/* Onde aparecia o consumo imediato, que pula a cada pisada, passa a aparecer o médio, inclusive nos painéis salvos.
+   Só uma vez: quem quiser o imediato pode escolher de novo. */
+if (!aj.medio) {
+  const t = x => (x === 'cons' ? 'med' : x);
+  for (const p of [aj, ...aj.paineis.map(x => x.v || {})]) {
+    if (Array.isArray(p.blocos)) p.blocos = p.blocos.map(t);
+    for (const q of ['troca', 'foco'])
+      if (p[q]) p[q] = Object.fromEntries(Object.entries(p[q]).map(([a, b]) => [a, t(b)]));
+  }
+  aj.medio = 1;
+}
 if (!Array.isArray(aj.manut)) aj.manut = [];
 for (const m of aj.manut) m.n = m.n.replace(' (ponto fraco da E46)', '');
 for (const [n, i] of MANUT)

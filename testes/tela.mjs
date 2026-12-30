@@ -12,6 +12,8 @@ const teste = (nome, f) => {
   if (nome.includes(filtro)) T.push([nome, f]);
 };
 /* um tanque cheio de dois dias atrás e uma viagem: com isso existe autonomia */
+/* medição já em andamento: 42,3 km com 4,31 litros, ou seja, 9,8 km/l */
+const MEDIA = `;sessionStorage.m || (sessionStorage.m = 1, localStorage.setItem('azp_medCons', JSON.stringify({ ini: Date.now() - 1.5 * 864e5, km: 42.3, l: 4.31, t: 3300, tp: 640, lp: 0.29 })));`;
 const TANQUE = `;localStorage.setItem('azp_abast', JSON.stringify([{ d: Date.now() - 1728e5, l: 44, p: 6.2, km: 1000, cheio: true }])); localStorage.setItem('azp_viagens', JSON.stringify([{ d: Date.now() - 864e5, dur: 9000, tmov: 8000, dist: 170, kmc: 170, litros: 17, kml: 10, vmax: 110, rmax: 4000, lpar: 1, uso: [] }]));`;
 const com = (fn, x, aj = {}) =>
   `localStorage.setItem('azp_aj') ; (${fn})(${JSON.stringify(x || {})})`.replace(
@@ -618,7 +620,7 @@ const atropelos = p =>
     return R;
   });
 for (const tela of Object.keys(TELAS))
-  teste('consumo aparece em todos os relógios sem atropelar nada: ' + tela, async () => {
+  teste('consumo médio em todos os relógios, sem atropelar nada: ' + tela, async () => {
     const p = await abre({
       tela,
       /* embaixo, os nomes e valores mais compridos */
@@ -627,7 +629,9 @@ for (const tela of Object.keys(TELAS))
           vgate,
           { b: 1 },
           { marchas: [9.1, 15.2, 23.1, 31.4, 38.4], preco: 99, troca: { c1: 'aut', c2: 'media', c3: 'gasto' } },
-        ) + TANQUE,
+        ) +
+        TANQUE +
+        MEDIA,
     });
     await p.click('[data-ac=vgate]');
     await ligado(p);
@@ -638,28 +642,95 @@ for (const tela of Object.keys(TELAS))
       await p.click(`[data-op=estilo][data-v=${estilo}]`);
       await vai(p, 'painel');
       await p.waitForTimeout(700);
-      const t = await p.evaluate(() => [
+      const [tx, imediato] = await p.evaluate(() => [
         document.querySelector('.painel').innerText.replace(/\s+/g, ' '),
         __azure.le('cons').toFixed(1).replace('.', ','),
       ]);
-      assert.ok(t[0].includes(t[1]) && /km\/l/.test(t[0]), `${estilo}: falta ${t[1]} em ${t[0]}`);
+      assert.ok(/9,8/.test(tx) && /km\/l/.test(tx), `${estilo}: falta a média em ${tx}`);
+      assert.ok(!tx.includes(imediato), `${estilo}: o imediato (${imediato}) não devia aparecer em ${tx}`);
       assert.deepEqual(await atropelos(p), [], estilo);
     }
     return p;
   });
-teste('carro parado: o consumo vira litros por hora em todo lugar', async () => {
-  const p = await conecta({ b: 1 });
-  await ligado(p);
-  await espera(p, () => __azure.le('lh') != null);
-  await p.waitForTimeout(600);
-  assert.match(await p.innerText('.ct.p0'), /Consumo\s+1,\d l\/h/);
-  await vai(p, 'carro/consumo');
-  await p.waitForTimeout(1100);
-  assert.match(await p.innerText('#csA'), /1,\d\s*l\/h agora[\s\S]*carro parado/);
+for (const [pagina, onde] of [
+  ['relogios', '.ct.p0 b'],
+  ['digital', '[data-d=med] b'],
+])
+  teste('consumo na tela não pula quando pisa e solta: ' + pagina, async () => {
+    const p = await abre({ antes: com(vgate, { b: 1 }, { pagina }) + MEDIA });
+    await p.click('[data-ac=vgate]');
+    await ligado(p);
+    await anda(p);
+    await p.evaluate(() => {
+      window.I = [];
+      setInterval(() => {
+        V.maf = V.maf === 95 ? 5 : 95;
+      }, 1500);
+      setInterval(() => {
+        const c = __azure.le('cons');
+        if (c != null) window.I.push(c);
+      }, 200);
+    });
+    await espera(p, () => window.I.length > 5);
+    const M = [];
+    for (let i = 0; i < 40; i++) {
+      await p.waitForTimeout(250);
+      M.push(parseFloat((await p.textContent(onde)).replace(',', '.')));
+    }
+    const I = await p.evaluate(() => window.I),
+      vai = L => Math.max(...L) - Math.min(...L);
+    assert.ok(vai(I) > 12, 'o imediato pula mesmo: ' + Math.min(...I) + ' a ' + Math.max(...I));
+    assert.ok(vai(M) <= 0.3, `na tela: ${Math.min(...M)} a ${Math.max(...M)}`);
+    assert.ok(M.every(x => x > 9.3 && x < 10.1));
+    return p;
+  });
+teste('quem tinha o consumo imediato na tela passa a ver a média, uma vez só', async () => {
+  const velho = {
+    noite: 'nunca',
+    sons: 0,
+    voz: 0,
+    manutPronta: 1,
+    pagina: 'digital',
+    blocos: ['agua', 'cons', 'bat'],
+    troca: { avanco: 'cons' },
+    foco: { a: 'v', b: 'cons', c: 'g' },
+    paineis: [{ n: 'Viagem', v: { estilo: 'arcos', blocos: ['cons', 'maf'], troca: {} } }],
+  };
+  const p = await abre({
+    antes: `(${vgate})({ b: 1 });sessionStorage.x || (sessionStorage.x = 1, localStorage.setItem('azp_aj', ${JSON.stringify(JSON.stringify(velho))}));`,
+  });
+  const L = () => p.evaluate(() => JSON.parse(JSON.stringify(__azure.aj)));
+  const a = await L();
+  assert.deepEqual(a.blocos, ['agua', 'med', 'bat']);
+  assert.deepEqual(a.troca, { avanco: 'med' });
+  assert.equal(a.foco.b, 'med');
+  assert.deepEqual(a.paineis[0].v.blocos, ['med', 'maf']);
+  /* escolheu o imediato de propósito: fica */
+  await vai(p, 'ajustes/blocos');
+  await p.selectOption('[data-bl="1"]', 'cons');
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.waitForSelector('#abas button');
+  assert.deepEqual((await L()).blocos, ['agua', 'cons', 'bat']);
   return p;
 });
-teste('medição de consumo: soma certo, sobrevive ao app fechado, zera e guarda a anterior', async () => {
-  const p = await conecta({ b: 1 });
+teste('primeira abertura: a média já vem das viagens feitas antes', async () => {
+  const d = Date.UTC(2026, 11, 30, 15);
+  const V = [
+    { d, dur: 1500, tmov: 1300, dist: 18, litros: 2.1, vmax: 90, rmax: 3000 },
+    { d: d + 36e5, dur: 900, tmov: 800, dist: 9, litros: 1.05, vmax: 80, rmax: 3000 },
+    { d: Date.UTC(2026, 11, 30, 5), dur: 60, tmov: 60, dist: 1.3, litros: 0.05, vmax: 128, rmax: 5000 },
+  ];
+  const p = await abre({
+    antes: com(() => {}, {}) + `;localStorage.setItem('azp_viagens', ${JSON.stringify(JSON.stringify(V))});`,
+  });
+  await vai(p, 'carro/consumo');
+  assert.match(await p.innerText('#csM'), /8,6\s*km\/l de média[\s\S]*27,0 km[\s\S]*3,15 litros/);
+  return p;
+});
+teste('média de consumo: soma certo, sobrevive ao app fechado, zera e guarda a anterior', async () => {
+  const p = await abre({ antes: com(vgate, { b: 1 }) + MEDIA });
+  await p.click('[data-ac=vgate]');
   await ligado(p);
   await anda(p);
   await espera(p, () => __azure.le('v') === 92 && __azure.le('cons') != null);
@@ -667,26 +738,27 @@ teste('medição de consumo: soma certo, sobrevive ao app fechado, zera e guarda
   const lh = await p.evaluate(() => __azure.le('lh'));
   await p.reload();
   await p.waitForSelector('#abas button');
-  const m = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_medCons')));
-  assert.ok(m.km > 0.38 && m.km < 0.52, 'quilômetros: ' + m.km);
-  const certo = 92 / lh;
-  assert.ok(Math.abs(m.km / m.l / certo - 1) < 0.08, `média ${m.km / m.l}, devia ser perto de ${certo}`);
+  const G = k => p.evaluate(k => JSON.parse(localStorage.getItem('azp_' + k)), k);
+  const m = await G('medCons'),
+    km = m.km - 42.3,
+    l = m.l - 4.31;
+  assert.ok(km > 0.38 && km < 0.52, 'quilômetros: ' + km);
+  assert.ok(Math.abs(km / l / (92 / lh) - 1) < 0.08, `trecho a ${km / l} km/l, devia ser perto de ${92 / lh}`);
   await p.click('[data-ac=vgate]');
   await ligado(p);
   await vai(p, 'carro/consumo');
+  assert.match(await p.innerText('#csM'), /9,9\s*km\/l de média|9,8\s*km\/l de média/);
   await p.click('[data-ac=zeraMed]');
   await p.waitForTimeout(400);
-  const d = await p.evaluate(() => [
-    JSON.parse(localStorage.getItem('azp_medCons')),
-    JSON.parse(localStorage.getItem('azp_consHist')),
-  ]);
-  assert.ok(d[0].km < 0.02, 'zerou');
-  assert.equal(d[1].length, 1);
-  assert.ok(Math.abs(d[1][0].km - m.km) < 0.05);
+  assert.match(await p.innerText('#csM'), /—\s*km\/l de média/);
+  assert.ok((await G('medCons')).km < 0.02, 'zerou');
+  const H = await G('consHist');
+  assert.equal(H.length, 1);
+  assert.ok(Math.abs(H[0].km - m.km) < 0.05);
   await p.click('[data-ac=verMed]');
   await p.click('[data-ac=confirmaSim]');
   await p.waitForTimeout(300);
-  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('azp_consHist'))), []);
+  assert.deepEqual(await G('consHist'), []);
   return p;
 });
 teste('medição da demonstração não mexe na do carro', async () => {
@@ -703,7 +775,7 @@ teste('medição da demonstração não mexe na do carro', async () => {
   await vai(p, 'ajustes/conexao');
   await p.click('[data-ac=desliga]');
   await vai(p, 'carro/consumo');
-  assert.match(await p.innerText('#csM'), /10,0 km\/l[\s\S]*42,0 km/);
+  assert.match(await p.innerText('#csM'), /10,0\s*km\/l de média[\s\S]*42,0 km/);
   assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('azp_medCons'))), antes);
   return p;
 });
@@ -725,7 +797,7 @@ teste('canto do painel: trocar a leitura e abrir o consumo', async () => {
   await p.click('[data-ac=vgate]');
   await ligado(p);
   await p.waitForTimeout(800);
-  assert.match(await p.innerText('.ct.c2'), /Viagem km/, 'sem tanque registrado não existe autonomia');
+  assert.match(await p.innerText('.ct.c2'), /Admissão °C/, 'sem tanque registrado não existe autonomia');
   await p.click('.ct.c3');
   await p.selectOption('#dtS', 'adm');
   await p.waitForTimeout(300);
@@ -736,7 +808,7 @@ teste('canto do painel: trocar a leitura e abrir o consumo', async () => {
   assert.match(await p.innerText('.ct.c3'), /Gasto/);
   await p.click('.ct.c0');
   await p.click('#folhaC [data-ir="carro/consumo"]');
-  await p.waitForSelector('#csA');
+  await p.waitForSelector('#csM');
   return p;
 });
 

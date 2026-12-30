@@ -55,6 +55,7 @@ Abertura animada, temas anos 80 / LCD / âmbar, fundos de carbono/couro/alumíni
 ## 2.1 (30/12/2026)
 
 - **Consumo.** Já era calculado, mas no tamanho do iPhone só aparecia no Digital. Agora está em todas as páginas de relógio: arco no vão de baixo do conta-giros, como no painel original, cantos nos Arcos e Lâminas, fila de baixo em pé. Página própria com medição que zera, consumo por faixa de velocidade, gasto parado e acerto pela bomba (`src/carro/consumo.js`).
+- **Média, não imediato.** Pedido do usuário depois de andar com a 2.0.1: o imediato ia de 28 a 2 km/l a cada pisada e não servia para nada. Todas as telas mostram `med` (quilômetros divididos por litros desde que zerou). Quem já tinha `cons` escolhido foi trocado uma vez, pela marca `aj.medio`; `cons` continua na lista como "Consumo imediato". Na primeira abertura a média nasce das viagens feitas com a 2.0.1.
 - **Média sem mentira.** Só conta a distância rodada enquanto o consumo era conhecido (`kmc`). Medição armada deixa de ler o ar, e antes esses quilômetros entravam de graça.
 - **Acerto pela bomba.** Fator entre os litros que entraram e os que o app mediu, só nos trechos que ele acompanhou (60% ou mais do tanque). Fora de 0,7 a 1,4 é erro de digitação e é ignorado. As correções de mistura (curta e longa) não entram na conta: elas já incluem a diferença do etanol e contariam duas vezes.
 - **Alerta grande** (`src/telas/faixa.js`): ocupa espaço próprio e a tela encolhe. Durante um teste guiado, entra na tela do teste.

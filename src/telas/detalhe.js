@@ -1,5 +1,5 @@
 /* Folha de um relógio: valor, faixa normal, os últimos 3 minutos e a troca de leitura. */
-import { $, fx, cronometro } from '../nucleo/util.js';
+import { $, fx, cronometro, quando } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { aj, EH_E46 } from '../nucleo/armazem.js';
 import { le, min, max, hist, nivel, situacao, normalAgora, foraDoNormal, zeraPicos, ligado } from '../nucleo/estado.js';
@@ -7,7 +7,8 @@ import { CANAIS, ORDEM, textoRef } from '../carro/canais.js';
 import { caboAtual } from '../carro/conexao.js';
 import { vermelho } from '../carro/motor.js';
 import { acao, folha, folhaAberta, mudaAj, botao, opcoes } from './ui.js';
-import { EXTRAS, leitura } from './painel/leitura.js';
+import { medida } from '../carro/consumo.js';
+import { EXTRAS, leitura, semGrafico } from './painel/leitura.js';
 import { traca, limites, maisPerto, sobDedo } from './grafico.js';
 
 const FRASE = {
@@ -18,9 +19,14 @@ const FRASE = {
 };
 /* explicação das contas do app */
 const LIVRE = {
-  media:
-    'Conta desde que o motor ligou e aparece depois de 300 metros. Para medir um trecho seu, use a medição que zera.',
-  aut: 'Vem do último tanque cheio registrado e do consumo do carro.',
+  med: () => {
+    const m = medida();
+    return m.km >= 1
+      ? `Quanto o carro fez desde ${quando(m.ini)}, em ${fx(m.km, 1)} km. Continua de uma viagem para outra, até você zerar.`
+      : 'Aparece depois de 1 km rodado e continua de uma viagem para outra, até você zerar.';
+  },
+  media: () => 'Conta desde que o motor ligou e aparece depois de 1 km.',
+  aut: () => 'Vem do último tanque cheio registrado e do consumo do carro.',
 };
 let k = null,
   cur = null,
@@ -33,8 +39,9 @@ export const lista = (atual, L = escolhiveis(atual)) =>
 
 function pinta() {
   if (!k || !$('#dtV')) return;
-  if (EXTRAS[k]) {
-    $('#dtV').textContent = EXTRAS[k].x();
+  const solta = semGrafico(k);
+  if (solta) {
+    $('#dtV').textContent = solta.x();
     return;
   }
   const cv = $('#dtG'),
@@ -95,14 +102,18 @@ const troca = (lugar, atual) =>
   lugar
     ? `<label class="cp" style="margin-top:22px"><span>Mostrar neste lugar</span><select id="dtS">${
         ehCanto(lugar)
-          ? `<optgroup label="Viagem e consumo">${Object.entries(EXTRAS)
+          ? `<optgroup label="Viagem e consumo">${[['med', semGrafico('med')], ...Object.entries(EXTRAS)]
               .map(([x, e]) => `<option value="${x}"${x === atual ? ' selected' : ''}>${e.n}</option>`)
-              .join('')}</optgroup><optgroup label="Leituras do carro">${lista(atual)}</optgroup>`
+              .join('')}</optgroup><optgroup label="Leituras do carro">${lista(
+              atual,
+              escolhiveis(atual).filter(x => x !== 'med'),
+            )}</optgroup>`
           : lista(atual)
       }</select></label>`
     : '';
 /* de onde vem o número: leva para a página que explica */
 const LEVA = {
+  med: ['Abrir consumo', 'carro/consumo'],
   cons: ['Abrir consumo', 'carro/consumo'],
   lh: ['Abrir consumo', 'carro/consumo'],
   media: ['Abrir consumo', 'carro/consumo'],
@@ -111,13 +122,13 @@ const LEVA = {
   viagem: ['Ver viagens', 'carro/viagens'],
 };
 function mostra(novo, lugar, retrato) {
-  const e = EXTRAS[novo],
+  const e = semGrafico(novo),
     c = e || CANAIS[novo],
     leva = LEVA[novo] ? botao(LEVA[novo][0], null, { ir: LEVA[novo][1] }) : '';
   const b = folha(
     c.n,
     e
-      ? `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div></div>${LIVRE[novo] ? `<p>${LIVRE[novo]}</p>` : ''}${troca(lugar, novo)}${leva ? `<div class="bts">${leva}</div>` : ''}`
+      ? `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div></div>${LIVRE[novo] ? `<p>${LIVRE[novo]()}</p>` : ''}${troca(lugar, novo)}${leva ? `<div class="bts">${leva}</div>` : ''}`
       : `<div class="heroi"><div class="gd"><span id="dtV">—</span><small id="dtU">${c.u}</small></div><p id="dtE"></p></div>
       <canvas class="gf" id="dtG" hidden></canvas><p class="mut" id="dtC" style="font-size:14px"></p>
       <div class="nums"><div><small>Menor</small><b id="dtMin">—</b></div><div><small>Maior</small><b id="dtMax">—</b></div></div>
