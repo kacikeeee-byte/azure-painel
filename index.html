@@ -1052,7 +1052,11 @@ $('bDemo').onclick=()=>{if(demoT){clearInterval(demoT);demoT=null;$('bDemo').cla
 /* ============ OBD2 via BLE (Vgate iCar Pro BLE 4.0 / ELM327) ============ */
 const PIDS={'0C':['r',b=>(b[0]*256+b[1])/4],'0D':['v',b=>b[0]],'05':['agua',b=>b[0]-40],'0F':['adm',b=>b[0]-40],'04':['carga',b=>b[0]*100/255],'11':['acel',b=>b[0]*100/255],'0E':['avanco',b=>b[0]/2-64],'10':['maf',b=>(b[0]*256+b[1])/100],'06':['stft1',b=>(b[0]-128)*100/128],'07':['ltft1',b=>(b[0]-128)*100/128],'08':['stft2',b=>(b[0]-128)*100/128],'09':['ltft2',b=>(b[0]-128)*100/128]};
 const DTC_TX={P0100:'Sensor de fluxo de ar (MAF), circuito',P0101:'Sensor MAF fora da faixa',P0102:'Sensor MAF, sinal baixo',P0115:'Sensor de temperatura da água',P0128:'Motor demora a esquentar (termostato?)',P0130:'Sonda lambda banco 1 sensor 1',P0171:'Mistura pobre banco 1',P0172:'Mistura rica banco 1',P0174:'Mistura pobre banco 2',P0175:'Mistura rica banco 2',P0300:'Falha de ignição aleatória',P0301:'Falha de ignição cilindro 1',P0302:'Falha de ignição cilindro 2',P0303:'Falha de ignição cilindro 3',P0304:'Falha de ignição cilindro 4',P0305:'Falha de ignição cilindro 5',P0306:'Falha de ignição cilindro 6',P0335:'Sensor de rotação do virabrequim',P0340:'Sensor do comando de válvulas',P0420:'Catalisador abaixo da eficiência, banco 1',P0430:'Catalisador abaixo da eficiência, banco 2',P0440:'Sistema evaporativo (EVAP)',P0455:'Vazamento grande no EVAP',P0505:'Controle de marcha lenta'};
-const UUIDS=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+/* sempre em texto completo: o Bluefy recusa números ("Request payload could not be parsed") */
+const UUIDS=['e7810a71-73ae-499d-8c15-faa9aef0c3f2','000018f0-0000-1000-8000-00805f9b34fb','0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb'];
+/* recusa imediata = formato não aceito, tenta outro; recusa demorada = a pessoa fechou a lista */
+async function escolheDev(){let er;for(const o of [{acceptAllDevices:true,optionalServices:UUIDS},{acceptAllDevices:true},{filters:[{namePrefix:'IOS'},{namePrefix:'V'},{namePrefix:'v'},{namePrefix:'OBD'}],optionalServices:UUIDS}]){const t=performance.now();
+  try{return await navigator.bluetooth.requestDevice(o)}catch(e){er=e;lg('Pedido recusado: '+(e&&e.name||'')+' '+(e&&e.message||e));if(performance.now()-t>700)break}}throw er}
 const obd={on:false,dev:null,rx:null,tx:null,buf:'',fila:Promise.resolve(),pend:null,sup:new Set()};
 const lg=t=>{const l=$('log');l.textContent=(l.textContent+'\n'+t).split('\n').slice(-80).join('\n');l.scrollTop=l.scrollHeight};
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -1071,8 +1075,8 @@ $('bCon').onclick=async()=>{
   else if(obd.on||obd.ini||(obd.tent&&!obd.manual)){obd.manual=true;try{obd.dev&&obd.dev.gatt.disconnect()}catch(e){}desliga();return}
   if(!navigator.bluetooth||!navigator.bluetooth.requestDevice){lg('Navegador sem Bluetooth: '+navigator.userAgent);estado('NAVEGADOR SEM BLUETOOTH');falhaCon('nav');return}
   if(demoT)$('bDemo').onclick();
-  try{estado('PROCURANDO…');lg('Procurando adaptador');obd.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UUIDS});obd.dev.addEventListener('gattserverdisconnected',caiu);lg('Escolhido: '+(obd.dev.name||'sem nome'));
-  }catch(e){lg('Escolha: '+(e&&e.name||'')+' '+(e&&e.message||e));estado('NENHUM ADAPTADOR ESCOLHIDO');falhaCon('lista');return}
+  try{estado('PROCURANDO…');lg('Procurando adaptador');obd.dev=await escolheDev();obd.dev.addEventListener('gattserverdisconnected',caiu);lg('Escolhido: '+(obd.dev.name||'sem nome'));
+  }catch(e){lg('Escolha: '+(e&&e.name||'')+' '+(e&&e.message||e));estado('NENHUM ADAPTADOR ESCOLHIDO');obd.resp=String(e&&e.message||e);falhaCon('lista');return}
   for(let i=0;i<100&&obd.ini;i++)await sleep(100);obd.manual=false;await tentaCon()};
 /* tenta conectar no adaptador já escolhido e explica o que falhou */
 async function tentaCon(){if(obd.ini||obd.on)return;try{await inicia()}catch(e){lg('Falha: '+(e&&e.message||e));if(!obd.manual){estado('FALHA NA CONEXÃO');obd.etapa=obd.etapa||'bt'}}
@@ -1121,8 +1125,8 @@ function falhaCon(k){const T={
   const bt='min-height:48px;border-radius:12px;border:1px solid #3a4048;background:#1b1f25;color:#fff;font:600 15px system-ui,sans-serif;padding:0 14px;width:100%';
   d.innerHTML=`<div style="background:#101318;color:#fff;border:1px solid #2b3038;border-radius:18px;padding:18px;width:min(460px,100%);max-height:92vh;overflow:auto;font:15px/1.45 system-ui,sans-serif"><b style="font-size:19px;display:block;margin-bottom:8px"></b><p style="margin:0 0 8px;color:#d5dae1"></p><p id="fcEx" style="margin:0 0 12px;color:#9aa3ae;font-size:13px"></p><div style="display:grid;gap:8px"><button id="fcT" style="${bt};background:#e9edf2;color:#101318">${k==='nav'?'COPIAR ENDEREÇO':'TENTAR DE NOVO'}</button><button id="fcC" style="${bt}">COPIAR REGISTRO</button><button id="fcF" style="${bt}">FECHAR</button></div></div>`;
   d.querySelector('b').textContent=T[0];d.querySelector('p').textContent=T[1];
-  document.body.appendChild(d);$('fcEx').textContent=[obd.dev&&k!=='lista'?'Aparelho: '+(obd.dev.name||'sem nome'):'',k==='carro'&&obd.volt?'Bateria: '+obd.volt:'',k==='carro'&&obd.resp?'Resposta: '+obd.resp.slice(0,60):'','Versão 29/12 B'].filter(Boolean).join(' · ');
-  $('fcF').onclick=()=>d.remove();$('fcC').onclick=()=>copia('Versão 29/12 B · etapa '+k+' · bateria '+(obd.volt||'—')+'\n'+dbgTxt());
+  document.body.appendChild(d);$('fcEx').textContent=[obd.dev&&k!=='lista'?'Aparelho: '+(obd.dev.name||'sem nome'):'',k==='carro'&&obd.volt?'Bateria: '+obd.volt:'',(k==='carro'||k==='lista')&&obd.resp?'Resposta: '+obd.resp.slice(0,60):'','Versão 29/12 C'].filter(Boolean).join(' · ');
+  $('fcF').onclick=()=>d.remove();$('fcC').onclick=()=>copia('Versão 29/12 C · etapa '+k+' · bateria '+(obd.volt||'—')+'\n'+dbgTxt());
   $('fcT').onclick=()=>{if(k==='nav'){copia(location.href.split('#')[0]);return}d.remove();if(k==='lista'||(k==='canal'&&!obd.nCan)||!obd.dev)$('bCon').onclick();else{obd.manual=false;tentaCon()}}}
 async function caiu(){if(obd.ini||obd.falhou){lg('Bluetooth caiu durante a conexão');return}const estava=obd.on;desliga();if(obd.manual||!obd.dev)return;fimViagem('desconexão');
   for(obd.tent=1;obd.tent<=6&&!obd.manual&&!obd.on;obd.tent++){estado('RECONECTANDO… '+obd.tent+'/6');await sleep(2000*obd.tent);if(obd.manual||obd.on||obd.ini)return;try{await inicia();if(obd.on){msg('Vgate reconectado');return}}catch(e){lg('Reconexão: '+(e&&e.message||e))}}
