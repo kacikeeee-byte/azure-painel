@@ -1067,12 +1067,13 @@ function bytes(r,modo,pid){const h=limpa(r).replace(/\s/g,'').toUpperCase(),k=mo
 function leSup(b,base){for(let i=0;i<32;i++)if(b[i>>3]&(0x80>>(i&7)))obd.sup.add((base+i+1).toString(16).toUpperCase().padStart(2,'0'))}
 $('bCon').onclick=async()=>{
   if(ds2.on){$('bDs2').onclick();return}
-  if(obd.on||obd.ini||(obd.tent&&!obd.manual)){obd.manual=true;try{obd.dev&&obd.dev.gatt.disconnect()}catch(e){}desliga();return}
-  if(!navigator.bluetooth){abreAj();window.menuAba&&menuAba('con');$('info').textContent='Este navegador não tem Bluetooth. No iPhone, abra o app pelo navegador Bluefy; no Android, pelo Chrome. Enquanto isso, toque em DEMO para ver o painel funcionando.';return}
+  if(obd.auto){obd.auto=false;obd.manual=true;try{obd.dev.gatt.disconnect()}catch(e){}}
+  else if(obd.on||obd.ini||(obd.tent&&!obd.manual)){obd.manual=true;try{obd.dev&&obd.dev.gatt.disconnect()}catch(e){}desliga();return}
+  if(!navigator.bluetooth||!navigator.bluetooth.requestDevice){lg('Navegador sem Bluetooth: '+navigator.userAgent);estado('NAVEGADOR SEM BLUETOOTH');falhaCon('nav');return}
   if(demoT)$('bDemo').onclick();
   try{estado('PROCURANDO…');lg('Procurando adaptador');obd.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UUIDS});obd.dev.addEventListener('gattserverdisconnected',caiu);lg('Escolhido: '+(obd.dev.name||'sem nome'));
   }catch(e){lg('Escolha: '+(e&&e.name||'')+' '+(e&&e.message||e));estado('NENHUM ADAPTADOR ESCOLHIDO');falhaCon('lista');return}
-  obd.manual=false;await tentaCon()};
+  for(let i=0;i<100&&obd.ini;i++)await sleep(100);obd.manual=false;await tentaCon()};
 /* tenta conectar no adaptador já escolhido e explica o que falhou */
 async function tentaCon(){if(obd.ini||obd.on)return;try{await inicia()}catch(e){lg('Falha: '+(e&&e.message||e));if(!obd.manual){estado('FALHA NA CONEXÃO');obd.etapa=obd.etapa||'bt'}}
   if(!obd.on&&!obd.manual)falhaCon(obd.etapa)}
@@ -1110,6 +1111,7 @@ async function iniciaPassos(){obd.sup=new Set();const para=()=>{if(obd.manual)th
     lg('Protocolo '+limpa(await envia('ATDPN')));lg('PIDs: '+[...obd.sup].join(' '));para();
     obd.on=true;obd.tent=0;const fc=$('falCon');if(fc)fc.remove();if(obd.dev&&obd.dev.name&&cfg.ultDev!==obd.dev.name){cfg.ultDev=obd.dev.name;salva()}estado('CONECTADO','on');varredura();$('bCon').textContent='DESCONECTAR';$('bCon').classList.remove('pri');fala('Painel conectado');conquista('conectou');loop()}
 function falhaCon(k){const T={
+  nav:['Este navegador não acessa o Bluetooth',/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'No iPhone, o Safari, o Chrome e a janela que abre dentro de outros aplicativos não conseguem falar com o Vgate. Copie o endereço, abra o aplicativo Bluefy e cole na barra de cima.':'Abra este endereço no Chrome do Android ou do computador.'],
   lista:['Nenhum adaptador escolhido','O Vgate costuma aparecer como IOS-Vlink. Se ele não está na lista, feche outros aplicativos de OBD, tire e recoloque o Vgate na tomada e tente de novo. Confira também se o Bluefy tem permissão de Bluetooth nos Ajustes do iPhone.'],
   bt:['O Bluetooth não conectou','Feche outros aplicativos de OBD que possam estar usando o Vgate, tire e recoloque ele na tomada, espere 5 segundos e tente de novo.'],
   canal:['O adaptador não respondeu',obd.nCan?'O Bluetooth abriu, mas o aparelho não respondeu aos comandos. Tire e recoloque o Vgate na tomada e tente de novo.':'Este aparelho não tem canal de OBD. Veja se escolheu o Vgate na lista, e não outro Bluetooth por perto.'],
@@ -1117,11 +1119,11 @@ function falhaCon(k){const T={
   const a=$('falCon');if(a)a.remove();const d=document.createElement('div');d.id='falCon';d.setAttribute('role','dialog');d.setAttribute('aria-label',T[0]);
   d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px';
   const bt='min-height:48px;border-radius:12px;border:1px solid #3a4048;background:#1b1f25;color:#fff;font:600 15px system-ui,sans-serif;padding:0 14px;width:100%';
-  d.innerHTML=`<div style="background:#101318;color:#fff;border:1px solid #2b3038;border-radius:18px;padding:18px;width:min(460px,100%);max-height:92vh;overflow:auto;font:15px/1.45 system-ui,sans-serif"><b style="font-size:19px;display:block;margin-bottom:8px"></b><p style="margin:0 0 8px;color:#d5dae1"></p><p id="fcEx" style="margin:0 0 12px;color:#9aa3ae;font-size:13px"></p><div style="display:grid;gap:8px"><button id="fcT" style="${bt};background:#e9edf2;color:#101318">TENTAR DE NOVO</button><button id="fcC" style="${bt}">COPIAR REGISTRO</button><button id="fcF" style="${bt}">FECHAR</button></div></div>`;
+  d.innerHTML=`<div style="background:#101318;color:#fff;border:1px solid #2b3038;border-radius:18px;padding:18px;width:min(460px,100%);max-height:92vh;overflow:auto;font:15px/1.45 system-ui,sans-serif"><b style="font-size:19px;display:block;margin-bottom:8px"></b><p style="margin:0 0 8px;color:#d5dae1"></p><p id="fcEx" style="margin:0 0 12px;color:#9aa3ae;font-size:13px"></p><div style="display:grid;gap:8px"><button id="fcT" style="${bt};background:#e9edf2;color:#101318">${k==='nav'?'COPIAR ENDEREÇO':'TENTAR DE NOVO'}</button><button id="fcC" style="${bt}">COPIAR REGISTRO</button><button id="fcF" style="${bt}">FECHAR</button></div></div>`;
   d.querySelector('b').textContent=T[0];d.querySelector('p').textContent=T[1];
-  document.body.appendChild(d);$('fcEx').textContent=[obd.dev&&k!=='lista'?'Aparelho: '+(obd.dev.name||'sem nome'):'',k==='carro'&&obd.volt?'Bateria: '+obd.volt:'',k==='carro'&&obd.resp?'Resposta: '+obd.resp.slice(0,60):'','Versão 29/12'].filter(Boolean).join(' · ');
-  $('fcF').onclick=()=>d.remove();$('fcC').onclick=()=>copia('Versão 29/12 · etapa '+k+' · bateria '+(obd.volt||'—')+'\n'+dbgTxt());
-  $('fcT').onclick=()=>{d.remove();if(k==='lista'||(k==='canal'&&!obd.nCan)||!obd.dev)$('bCon').onclick();else{obd.manual=false;tentaCon()}}}
+  document.body.appendChild(d);$('fcEx').textContent=[obd.dev&&k!=='lista'?'Aparelho: '+(obd.dev.name||'sem nome'):'',k==='carro'&&obd.volt?'Bateria: '+obd.volt:'',k==='carro'&&obd.resp?'Resposta: '+obd.resp.slice(0,60):'','Versão 29/12 B'].filter(Boolean).join(' · ');
+  $('fcF').onclick=()=>d.remove();$('fcC').onclick=()=>copia('Versão 29/12 B · etapa '+k+' · bateria '+(obd.volt||'—')+'\n'+dbgTxt());
+  $('fcT').onclick=()=>{if(k==='nav'){copia(location.href.split('#')[0]);return}d.remove();if(k==='lista'||(k==='canal'&&!obd.nCan)||!obd.dev)$('bCon').onclick();else{obd.manual=false;tentaCon()}}}
 async function caiu(){if(obd.ini||obd.falhou){lg('Bluetooth caiu durante a conexão');return}const estava=obd.on;desliga();if(obd.manual||!obd.dev)return;fimViagem('desconexão');
   for(obd.tent=1;obd.tent<=6&&!obd.manual&&!obd.on;obd.tent++){estado('RECONECTANDO… '+obd.tent+'/6');await sleep(2000*obd.tent);if(obd.manual||obd.on||obd.ini)return;try{await inicia();if(obd.on){msg('Vgate reconectado');return}}catch(e){lg('Reconexão: '+(e&&e.message||e))}}
   if(!obd.on)obd.tent=0;
@@ -1927,8 +1929,8 @@ aplicaTemaG();modo(cfg.modo);montaEstilo();abertura();requestAnimationFrame(quad
 function montaIni(){$('bAuto1').classList.toggle('on',cfg.autoCon!==0);$('bAuto0').classList.toggle('on',cfg.autoCon===0);document.querySelectorAll('[data-mi]').forEach(b=>{b.classList.toggle('on',(cfg.modoIni||'')===b.dataset.mi);b.onclick=()=>{cfg.modoIni=b.dataset.mi||null;salva();montaIni()}})}
 $('bAuto1').onclick=()=>{cfg.autoCon=1;salva();montaIni()};$('bAuto0').onclick=()=>{cfg.autoCon=0;salva();montaIni()};montaIni();
 (async()=>{if(cfg.autoCon===0||!navigator.bluetooth||!navigator.bluetooth.getDevices)return;try{const ds=await navigator.bluetooth.getDevices();if(!ds.length)return;
-  const d=ds.find(x=>x.name&&x.name===cfg.ultDev)||ds[0];await sleep(2500);if(obd.on||demoT||ds2.on)return;obd.dev=d;obd.manual=false;d.addEventListener('gattserverdisconnected',caiu);
-  for(let i=0;i<4&&!obd.on;i++){try{await inicia()}catch(e){lg('Conexão automática: '+(e&&e.message||e));await sleep(3000)}}}catch(e){lg('Conexão automática indisponível: '+(e&&e.message||e))}})();
+  const d=cfg.ultDev&&ds.find(x=>x.name===cfg.ultDev);if(!d)return;await sleep(2500);if(obd.on||obd.ini||obd.dev||demoT||ds2.on||$('falCon'))return;obd.auto=true;obd.dev=d;obd.manual=false;d.addEventListener('gattserverdisconnected',caiu);
+  for(let i=0;i<4&&!obd.on&&obd.auto;i++){try{await inicia()}catch(e){lg('Conexão automática: '+(e&&e.message||e));await sleep(3000)}}obd.auto=false}catch(e){obd.auto=false;lg('Conexão automática indisponível: '+(e&&e.message||e))}})();
 
 
 /* ================= DINAMÔMETRO VIRTUAL ================= */
