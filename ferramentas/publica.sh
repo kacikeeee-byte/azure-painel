@@ -6,12 +6,12 @@ npm run --silent teste
 npm run --silent monta
 D=$(mktemp -d)
 git fetch -q origin gh-pages
-git worktree add -q -f "$D" origin/gh-pages
+git worktree add -q -f --detach "$D" FETCH_HEAD
 find "$D" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -a site/. "$D"/
 git -C "$D" add -A
 if git -C "$D" diff --cached --quiet; then echo "Nada mudou no site."; else
-  git -C "$D" commit -q -m "${1:-Publica o site}"
+  git -C "$D" -c user.name="${GIT_AUTHOR_NAME:-Claude}" -c user.email="${GIT_AUTHOR_EMAIL:-noreply@anthropic.com}" commit -q -m "${1:-Publica o site}"
   git -C "$D" push -q origin HEAD:gh-pages
   echo "Publicado."
 fi
