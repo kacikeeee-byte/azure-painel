@@ -107,19 +107,13 @@ export function esqueceMarchas() {
   guardar('kAmost', []);
   tabelaK = null;
 }
-const relacao = () => {
-  const v = le('v'),
-    r = le('r');
-  return v != null && r != null && v >= 5 && r >= 700 ? v / (r / 1000) : null;
-};
+const relacao = (r = le('r'), v = le('v')) => (v != null && r != null && v >= 5 && r >= 700 ? v / (r / 1000) : null);
 /** Número da marcha, 'N' parado com motor ligado, ou null quando não dá para saber. */
-export function marcha() {
-  const r = le('r'),
-    v = le('v');
+export function marcha(r = le('r'), v = le('v')) {
   if (r == null || v == null) return null;
   if (r < 300) return null;
   if (v < 4) return 'N';
-  const k = relacao(),
+  const k = relacao(r, v),
     t = tabela().t;
   if (k == null || !t.length) return null;
   let b = null,
@@ -255,7 +249,13 @@ export function litrosPorGrama(et) {
     afr = (mE * 9.0 + mG * 14.7) / dens;
   return 1 / (afr * dens * 1000);
 }
-let lpg = 0;
+let lpg = 0,
+  acerto = 1;
+/** Correção do consumo medida na bomba (vem de consumo.js). */
+export const poeAcerto = f => {
+  acerto = f;
+};
+export const acertoAtual = () => acerto;
 const releComb = () => {
   lpg = litrosPorGrama((COMBUSTIVEL[aj.comb] || COMBUSTIVEL.comum).e);
 };
@@ -283,13 +283,14 @@ export function emCorte() {
 export function vazao() {
   const m = le('maf'),
     r = le('r');
-  return m == null || r == null || r < 300 ? null : emCorte() ? 0 : m * lpg;
+  return m == null || r == null || r < 300 ? null : emCorte() ? 0 : m * lpg * acerto;
 }
 
-let consS = null;
+let consS = null,
+  lhS = null;
 ouve('quarto', () => {
   if (!ligado() || con.fonte === 'replay') {
-    consS = null;
+    consS = lhS = null;
     return;
   }
   const q = vazao(),
@@ -304,11 +305,16 @@ ouve('quarto', () => {
       poe('cons', consS, 2500);
     }
   }
+  if (q == null) lhS = null;
+  else {
+    lhS = lhS == null ? q * 3600 : lhS + (q * 3600 - lhS) * 0.25;
+    poe('lh', lhS, 2500);
+  }
   if (m != null && r > 400) poe('pot', Math.min(220, m * 1.34), 3000);
 });
 ouve('entrou', () => {
   pedalMin = ehDemo() ? null : ler('pedalMin');
-  consS = null;
+  consS = lhS = null;
 });
 
 /* ---------- quilometragem ---------- */

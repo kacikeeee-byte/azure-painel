@@ -14,6 +14,7 @@ const paleta = el =>
         tx: '#535D67',
         forte: '#0B0D10',
         faixa: 'rgba(11,13,16,.06)',
+        aviso: '#A86200',
       }
     : {
         s: ['#338CED', '#E76624'],
@@ -22,6 +23,7 @@ const paleta = el =>
         tx: '#9BA4AE',
         forte: '#F2F5F7',
         faixa: 'rgba(255,255,255,.08)',
+        aviso: '#FFB020',
       };
 
 /** Valores redondos para o eixo. */
@@ -97,6 +99,7 @@ export function traca(
     ny = 3,
     xs = null,
     cur = null,
+    marca = null,
     eixos = true,
   },
 ) {
@@ -149,16 +152,23 @@ export function traca(
   }
   if (limite) {
     const q = Y(limite.v);
-    c.setLineDash([6, 4]);
     c.lineWidth = 1.5;
     c.strokeStyle = C.tx;
     c.beginPath();
     c.moveTo(cx[0], q);
     c.lineTo(cx[1], q);
     c.stroke();
-    c.setLineDash([]);
     c.textAlign = 'right';
     c.fillText(limite.n, cx[1], q - 6);
+  }
+  /* o momento de um aviso */
+  if (marca != null) {
+    c.lineWidth = 1.5;
+    c.strokeStyle = C.aviso;
+    c.beginPath();
+    c.moveTo(X(marca), cy[1]);
+    c.lineTo(X(marca), cy[0]);
+    c.stroke();
   }
   c.lineJoin = c.lineCap = 'round';
   c.lineWidth = 2;
@@ -177,7 +187,7 @@ export function traca(
       ant = p[0];
     }
     c.stroke();
-    const marca = p => {
+    const ponto = p => {
       c.beginPath();
       c.arc(X(p[0]), Y(limita(p[1], y[0], y[1])), 4.5, 0, 7);
       c.fillStyle = cor;
@@ -186,11 +196,11 @@ export function traca(
       c.strokeStyle = C.fundo;
       c.stroke();
     };
-    if (s.pontos) P.forEach(marca);
+    if (s.pontos) P.forEach(ponto);
     else if (cur != null) {
       const p = maisPerto(s.p, cur);
-      if (p) marca(p);
-    } else if (s.fim) marca(P[P.length - 1]);
+      if (p) ponto(p);
+    } else if (s.fim) ponto(P[P.length - 1]);
   });
   if (cur != null) {
     const q = Math.round(X(cur)) + 0.5;

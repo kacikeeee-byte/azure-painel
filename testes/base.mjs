@@ -43,6 +43,7 @@ export const TELAS = {
   bluefy: { width: 390, height: 643 },
   pe: { width: 390, height: 844 },
   baixa: { width: 844, height: 300 },
+  media: { width: 844, height: 340 },
   deitado: { width: 844, height: 390 },
   note: { width: 1440, height: 900 },
   pequeno: { width: 320, height: 568 },

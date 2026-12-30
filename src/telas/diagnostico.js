@@ -1,5 +1,5 @@
 /* Aba Diagnóstico: nota do motor, códigos, leituras, testes, gravações e relatório. */
-import { $, fx, esc, quando, hora, cronometro, dura, enviaArquivo, copiaTexto } from '../nucleo/util.js';
+import { $, fx, esc, quando, maiuscula, hora, cronometro, dura, enviaArquivo, copiaTexto } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { ler, gravacoes, EH_E46 } from '../nucleo/armazem.js';
 import { le, nivel, ligado, normalAgora, foraDoNormal, existe, situacao, con, ehDemo } from '../nucleo/estado.js';
@@ -35,7 +35,7 @@ function listaAvisos() {
   return avisos.length
     ? secao(
         'Avisos',
-        `${lista(avisos.slice(0, 8).map(a => `<div class="ln alto"><i class="pt ${a.nv}"></i><span class="lt"><b>${esc(a.titulo)}</b><small>${esc(a.texto)}</small></span><span class="lv mut">${hora(a.d)}</span></div>`))}<div class="bts">${botao('Limpar avisos', 'limpaAvisos', { tipo: 'txt' })}</div>`,
+        `${lista(avisos.slice(0, 8).map(a => `<div class="ln alto"><i class="pt ${a.nv}"></i><span class="lt"><b>${esc(a.titulo)}</b><small>${esc(a.texto)}</small>${a.g ? `<button class="mini" data-ir="diagnostico/gravacao/${a.g}">Ver antes e depois</button>` : ''}</span><span class="lv mut">${hora(a.d)}</span></div>`))}<div class="bts">${botao('Limpar avisos', 'limpaAvisos', { tipo: 'txt' })}</div>`,
       )
     : '';
 }
@@ -497,7 +497,7 @@ acao({
 tela('diagnostico/gravacoes', {
   titulo: 'Gravações',
   html: () =>
-    `<p class="ds">Grava todas as leituras para ver em gráfico, rever no painel ou abrir em planilha. O botão também fica no canto do painel.</p><div class="bts" id="gvB"></div><div id="gvL"></div>`,
+    `<p class="ds">Grava todas as leituras para ver em gráfico, rever no painel ou abrir em planilha. O botão também fica no canto do painel. Quando um aviso dispara, o app guarda sozinho os 3 minutos antes e o minuto depois.</p><div class="bts" id="gvB"></div><div id="gvL"></div>`,
   depois: () => {
     const b = () => {
       const e = $('#gvB');
@@ -518,8 +518,14 @@ tela('diagnostico/gravacoes', {
               lista(
                 L.map(g =>
                   linha({
-                    t: quando(g.d),
-                    d: [dura(g.s), g.km ? fx(g.km, 1) + ' km' : '', g.fonte === 'demo' ? 'demonstração' : '']
+                    st: g.auto ? g.auto.nv : null,
+                    t: g.auto ? esc(g.auto.titulo) : quando(g.d),
+                    d: [
+                      g.auto ? quando(+new Date(g.d) + g.auto.t * 1000) : '',
+                      dura(g.s),
+                      g.km ? fx(g.km, 1) + ' km' : '',
+                      g.fonte === 'demo' ? 'demonstração' : '',
+                    ]
                       .filter(Boolean)
                       .join(', '),
                     ir: 'diagnostico/gravacao/' + g.id,
@@ -559,12 +565,12 @@ function mostraG(s, id) {
     e.innerHTML = vazio('Gravação não encontrada', 'Ela foi apagada ou ficou só na memória da última vez.');
     return;
   }
-  $('.topo h1').textContent = quando(s.d);
+  $('.topo h1').textContent = s.auto ? s.auto.titulo : quando(s.d);
   const fim = s.rows[s.rows.length - 1][0],
     ks = s.k.filter(k => CANAIS[k] && s.rows.some(r => r[s.k.indexOf(k) + 1] != null)),
     S = ks.map(k => ({ k, p: s.rows.map(r => [r[0], r[s.k.indexOf(k) + 1]]).filter(p => p[1] != null) }));
-  let cur = 0;
-  e.innerHTML = `<p class="ds">${dura(fim)}${s.km ? ', ' + fx(s.km, 1) + ' km' : ''}. Passe o dedo nos gráficos para ver os valores no mesmo instante.</p><div class="bts" style="margin:0 0 14px">${botao('Rever no painel', 'reveG', { tipo: 'pri', i: 'toca', dado: id })}${botao('Planilha', 'csvG', { i: 'envia', dado: id })}${botao('Apagar', 'apagaG', { tipo: 'txt', dado: id })}</div><div class="fxs"><div class="fxt" id="gvT">0:00</div>${S.map(x => `<div class="fxl"><span>${CANAIS[x.k].c}</span><b data-k="${x.k}">—</b><canvas data-k="${x.k}"></canvas></div>`).join('')}</div>`;
+  let cur = s.auto ? s.auto.t : 0;
+  e.innerHTML = `<p class="ds">${s.auto ? `${maiuscula(quando(+new Date(s.d) + s.auto.t * 1000))}. A linha âmbar é o momento do aviso${s.auto.outros && s.auto.outros.length ? '. Depois veio: ' + esc(s.auto.outros.join(', ').toLowerCase()) : ''}` : dura(fim) + (s.km ? ', ' + fx(s.km, 1) + ' km' : '')}. Passe o dedo nos gráficos para ver os valores no mesmo instante.</p><div class="bts" style="margin:0 0 14px">${botao('Rever no painel', 'reveG', { tipo: 'pri', i: 'toca', dado: id })}${botao('Planilha', 'csvG', { i: 'envia', dado: id })}${botao('Apagar', 'apagaG', { tipo: 'txt', dado: id })}</div><div class="fxs"><div class="fxt" id="gvT">0:00</div>${S.map(x => `<div class="fxl"><span>${CANAIS[x.k].c}</span><b data-k="${x.k}">—</b><canvas data-k="${x.k}"></canvas></div>`).join('')}</div>`;
   let conv = null;
   const pinta = () => {
     $('#gvT').textContent = cronometro(cur);
@@ -573,7 +579,14 @@ function mostraG(s, id) {
         cv = e.querySelector(`canvas[data-k="${x.k}"]`),
         y = limites(x.p, { minimo: (c.max - c.min) * 0.08 }),
         q = maisPerto(x.p, cur);
-      conv = traca(cv, { series: [{ p: x.p, furo: 15 }], x: [0, fim], y, cur, eixos: false });
+      conv = traca(cv, {
+        series: [{ p: x.p, furo: 15 }],
+        x: [0, fim],
+        y,
+        cur,
+        eixos: false,
+        marca: s.auto ? s.auto.t : null,
+      });
       e.querySelector(`b[data-k="${x.k}"]`).innerHTML = `${fx(q && q[1], c.d)} <em>${c.u}</em>`;
     }
   };

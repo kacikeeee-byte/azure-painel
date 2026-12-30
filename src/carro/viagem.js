@@ -2,7 +2,7 @@
 import { ouve, emite } from '../nucleo/eventos.js';
 import { aj, ler, guardar, apagar } from '../nucleo/armazem.js';
 import { le, ligado, ehDemo, con } from '../nucleo/estado.js';
-import { vazao, somaKm, odometro } from './motor.js';
+import { vazao, acertoAtual, somaKm, odometro } from './motor.js';
 import { fala } from '../nucleo/voz.js';
 import { falado } from '../nucleo/util.js';
 
@@ -14,7 +14,10 @@ const nova = () => ({
   vmax: 0,
   rmax: 0,
   litros: 0,
-  comLitros: false,
+  /* km rodados sabendo o consumo: sem isso, um trecho sem a leitura do ar deixaria a média boa demais */
+  kmc: 0,
+  /* litros gastos com o carro parado */
+  lpar: 0,
   aqu: null,
   frio: null,
   uso: Array(32).fill(0),
@@ -75,7 +78,7 @@ ouve('quarto', t => {
     if (r <= 400) return;
     /* voltou em até 15 minutos: continua a mesma viagem */
     if (aberta && !ehDemo() && Date.now() - aberta.salvo < RETOMA) {
-      atual = aberta;
+      atual = { ...nova(), kmc: aberta.dist, ...aberta };
       apagaViagem(atual.ini);
     } else atual = nova();
     if (!ehDemo()) aberta = null;
@@ -91,7 +94,8 @@ ouve('quarto', t => {
   const q = vazao();
   if (q != null) {
     a.litros += q * dt;
-    a.comLitros = true;
+    a.kmc += km;
+    if (v <= 2) a.lpar += q * dt;
   }
   if (a.frio == null && le('agua') != null) a.frio = le('agua') < 50;
   if (Date.now() - salvou > 10000) guardaAberta();
@@ -145,7 +149,10 @@ function resume(a) {
     vmax: a.vmax,
     rmax: a.rmax,
     litros: a.litros,
-    kml: a.litros > 0.01 ? a.dist / a.litros : null,
+    kml: a.litros > 0.01 ? (a.kmc ?? a.dist) / a.litros : null,
+    kmc: a.kmc,
+    lpar: a.lpar,
+    ac: acertoAtual(),
     aqu: a.aqu,
     frio: a.frio,
     lt1: a.lt1[1] > 20 ? a.lt1[0] / a.lt1[1] : null,
@@ -170,7 +177,7 @@ export const resumoAtual = () =>
         ...atual,
         d: atual.ini,
         dur: atual.tmov + atual.tpar,
-        kml: atual.litros > 0.02 ? atual.dist / atual.litros : null,
+        kml: atual.litros > 0.02 ? atual.kmc / atual.litros : null,
         preco: aj.preco,
       }
     : null;
@@ -236,6 +243,7 @@ export function bordo() {
   const mes = vs.filter(v => v.d >= m0.getTime()),
     km = mes.reduce((s, v) => s + v.dist, 0),
     L = mes.reduce((s, v) => s + (v.litros || 0), 0),
+    par = mes.filter(v => v.lpar != null),
     cs = mes.map(custo).filter(x => x != null);
   return {
     tq,
@@ -248,6 +256,8 @@ export function bordo() {
       L,
       kml: L > 0.2 ? km / L : null,
       custo: cs.length ? cs.reduce((a, b) => a + b, 0) : null,
+      tpar: par.reduce((s, v) => s + Math.max(0, v.dur - v.tmov), 0),
+      Lpar: par.reduce((s, v) => s + v.lpar, 0),
     },
   };
 }

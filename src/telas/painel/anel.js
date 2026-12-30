@@ -1,14 +1,21 @@
 /* Anel de segmentos em canvas. Só redesenha quando algum segmento muda, então quase não gasta. */
 const G = Math.PI / 180;
 export class Anel {
-  /** a0: ângulo do começo; sw: abertura; n: segmentos; r e esp em centésimos do lado; folga em graus. */
-  constructor(cv, { a0 = 135, sw = 270, n = 60, r = 47, esp = 5, folga = 1 }) {
-    Object.assign(this, { cv, a0, sw, n, r, esp, folga, D: 0, sig: '' });
+  /** a0: ângulo do começo; sw: abertura; n: segmentos; r e esp em centésimos do lado; folga em graus.
+      janela: [x, y, largura, altura] em partes do lado, para um arco pequeno não ocupar um canvas inteiro. */
+  constructor(cv, { a0 = 135, sw = 270, n = 60, r = 47, esp = 5, folga = 1, janela = null }) {
+    Object.assign(this, { cv, a0, sw, n, r, esp, folga, janela, D: 0, sig: '' });
+    if (janela)
+      ['left', 'top', 'width', 'height'].forEach((k, i) => {
+        cv.style[k] = janela[i] * 100 + '%';
+      });
   }
   mede(px) {
     const d = Math.min(3, window.devicePixelRatio || 1);
     this.D = Math.max(1, Math.round(px * d));
-    this.cv.width = this.cv.height = this.D;
+    const [, , w, h] = this.janela || [0, 0, 1, 1];
+    this.cv.width = Math.round(this.D * w);
+    this.cv.height = Math.round(this.D * h);
     this.sig = '';
   }
   /** cores: função i → cor. sig: texto que muda quando o desenho deve mudar. */
@@ -19,6 +26,7 @@ export class Anel {
       D = this.D,
       m = D / 2,
       p = this.sw / this.n;
+    if (this.janela) c.setTransform(1, 0, 0, 1, -this.janela[0] * D, -this.janela[1] * D);
     c.clearRect(0, 0, D, D);
     c.lineWidth = (this.esp / 100) * D;
     for (let i = 0; i < this.n; i++) {

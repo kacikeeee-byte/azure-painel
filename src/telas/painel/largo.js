@@ -3,6 +3,7 @@ import { limita, fx } from '../../nucleo/util.js';
 import { le, nivel } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
+import { imagem } from '../temas.js';
 import { Trilha, Mola, COR, apagado, vermelhoApagado } from './anel.js';
 
 const G = Math.PI / 180;
@@ -28,11 +29,13 @@ const FORMAS = {
       H: 600,
       v: arcoPos(716, 566, 500, 181, 255),
       r: arcoPos(884, 566, 500, 359, 285),
+      /* onde começa o "0" da escala: é o ponto mais perto das leituras de canto */
+      zero: { x: 149, y: 566 },
       larg: 34,
       lado: 1,
       fs: 30,
     },
-    em_pe: { W: 700, H: 940, r: arcoPos(350, 372, 268, 155, 385), larg: 36, lado: 1, fs: 30 },
+    em_pe: { W: 700, H: 860, r: arcoPos(350, 372, 268, 155, 385), larg: 36, lado: 1, fs: 30 },
   },
   laminas: {
     largo: {
@@ -46,7 +49,7 @@ const FORMAS = {
     },
     em_pe: {
       W: 700,
-      H: 940,
+      H: 860,
       v: laminaPos(160, 40, 640, 40, -1),
       r: laminaPos(540, 660, 640, 40, 1),
       larg: 44,
@@ -101,7 +104,7 @@ export class Largo {
     s += '</svg>';
     pai.insertAdjacentHTML(
       'beforeend',
-      `<div class="lg ${ret ? 'ep' : 'dt'} ${tipo}">${s}<canvas></canvas><button class="lgc" data-ac="detalhe" data-d="v" aria-label="Velocidade, ver detalhes"><b class="vel">—</b><small>km/h</small></button><button class="lgm" data-ac="detalhe" data-d="r" aria-label="Rotação e marcha, ver detalhes"><b class="mar">—</b><span class="rot">—</span></button><button class="lgb a" data-ac="detalhe" data-d="agua"><small>Água</small><b>—</b></button><button class="lgb b" data-ac="detalhe" data-d="bat"><small>Bateria</small><b>—</b></button></div>`,
+      `<div class="lg ${ret ? 'ep' : 'dt'} ${tipo}">${ret || !t.solta ? '' : ['v', 'r'].map(q => `<img class="lga ${q}" src="${imagem(t, q)}" alt=""${t.filtro ? ` style="filter:${t.filtro}"` : ''}>`).join('')}${s}<canvas></canvas><button class="lgc" data-ac="detalhe" data-d="v" aria-label="Velocidade, ver detalhes"><b class="vel">—</b><small>km/h</small></button><button class="lgm" data-ac="detalhe" data-d="r" aria-label="Rotação e marcha, ver detalhes"><b class="mar">—</b><span class="rot">—</span></button><button class="lgb a" data-ac="detalhe" data-d="agua"><small>Água</small><b>—</b></button><button class="lgb b" data-ac="detalhe" data-d="bat"><small>Bateria</small><b>—</b></button></div>`,
     );
     this.el = pai.lastElementChild;
     this.cv = this.el.querySelector('canvas');
@@ -109,10 +112,17 @@ export class Largo {
     this.els = { vel: q('.vel'), mar: q('.mar'), rot: q('.rot'), agua: q('.a b'), bat: q('.b b') };
     this.barras = { agua: { m: new Mola(0, 6), el: q('.a') }, bat: { m: new Mola(0, 6), el: q('.b') } };
   }
-  poe({ w, h }) {
-    const F = this.F,
-      k = Math.min(w / F.W, h / F.H),
-      W = F.W * k,
+  /** Altura que ocupa usando a largura toda. */
+  altura(w) {
+    return (this.F.H * w) / this.F.W;
+  }
+  /** canto: { w, h } de uma leitura de canto. Encolhe só se a escala fosse encostar nela. */
+  poe({ w, h, canto }) {
+    const F = this.F;
+    let k = Math.min(w / F.W, h / F.H);
+    if (canto && F.zero && (h - F.H * k) / 2 + F.zero.y * k + 12 > h - canto.h)
+      k = Math.min(k, (w / 2 - canto.w) / (F.W / 2 - F.zero.x));
+    const W = F.W * k,
       H = F.H * k;
     Object.assign(this.el.style, {
       width: W + 'px',

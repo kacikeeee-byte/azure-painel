@@ -1,5 +1,5 @@
 /* Barramento de eventos e um único relógio para o app inteiro.
-   Eventos: dado, conexao, segundo, quarto, aviso, viagem, ajustes, tela, gps */
+   Eventos: dado, conexao, origem, segundo, quarto, aviso, passou, viagem, consumo, ajustes, tela, cheia, tamanho, gps */
 const ouv = {};
 export function ouve(ev, fn) {
   (ouv[ev] = ouv[ev] || new Set()).add(fn);

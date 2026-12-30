@@ -3,7 +3,7 @@
 import { $, limita, fx, milhar, hora, esc } from '../../nucleo/util.js';
 import { ouve, emite } from '../../nucleo/eventos.js';
 import { aj, salvaAj, EH_E46, PERFIL } from '../../nucleo/armazem.js';
-import { con, le, ehDemo } from '../../nucleo/estado.js';
+import { con, ehDemo } from '../../nucleo/estado.js';
 import {
   rodizio,
   ligaVgate,
@@ -18,7 +18,7 @@ import {
 import { LINK_BLUEFY, EH_IOS } from '../../carro/vgate.js';
 import { temCabo } from '../../carro/ds2.js';
 import { luzes } from '../../carro/vigias.js';
-import { resumoAtual, bordo } from '../../carro/viagem.js';
+import { resumoAtual } from '../../carro/viagem.js';
 import { gravando, comeca, para, tempoGravado } from '../../carro/gravador.js';
 import { cronometro, copiaTexto } from '../../nucleo/util.js';
 import { tela, atual, ir } from '../rotas.js';
@@ -27,6 +27,9 @@ import { acao, botao, diz, folhaAberta } from '../ui.js';
 import { tema } from '../temas.js';
 import { Grande, Pequeno } from './relogio.js';
 import { Largo } from './largo.js';
+import { Cantos } from './cantos.js';
+import { comBase } from './leitura.js';
+import { tanque, mediaViagem } from '../../carro/consumo.js';
 import { Digital, Foco } from './digital.js';
 import { Mapa, zoomMapa } from './mapa.js';
 
@@ -118,24 +121,37 @@ function monta() {
   if (pg === 'digital') pecas = [new Digital(pal, { ret: r })];
   else if (pg === 'foco') pecas = [new Foco(pal)];
   else if (pg === 'mapa') pecas = [new Mapa(pal, c)];
-  else if (aj.estilo !== 'classico') pecas = [new Largo(pal, { tipo: aj.estilo, ret: r, ...c })];
+  else if (aj.estilo !== 'classico')
+    pecas = [
+      new Largo(pal, { tipo: aj.estilo, ret: r, ...c }),
+      new Cantos(pal, r ? ['b0', 'b1', 'b2'] : ['c0', 'c1', 'c2', 'c3']),
+    ];
   else {
     pecas = r
-      ? [new Grande(pal, { canal: aj.heroi === 'v' ? 'v' : 'r', centro: aj.heroi === 'v' ? 'r' : 'v', pe: 'g', ...c })]
+      ? [
+          new Grande(pal, {
+            canal: aj.heroi === 'v' ? 'v' : 'r',
+            centro: aj.heroi === 'v' ? 'r' : 'v',
+            pe: 'g',
+            vao: 'cons',
+            ...c,
+          }),
+        ]
       : [
-          new Grande(pal, { canal: 'v', centro: 'v', pe: 'km', ...c }),
-          new Grande(pal, { canal: 'r', centro: 'g', ...c }),
+          new Grande(pal, { canal: 'v', centro: 'v', ...(tanque() ? { pe: 'tq', vao: 'tq' } : { pe: 'km' }), ...c }),
+          new Grande(pal, { canal: 'r', centro: 'g', pe: 'cons', vao: 'cons', ...c }),
         ];
     for (const l of LUGARES) pecas.push(new Pequeno(pal, { lugar: l, canal: leituraDe(l), ...c }));
+    if (r) pecas.push(new Cantos(pal, ['p0', 'p1']));
     pal.insertAdjacentHTML('beforeend', '<div class="regua" aria-hidden="true"></div>');
   }
   const vis =
     pg === 'digital' || pg === 'foco' || pg === 'mapa'
       ? pecas[0].canais()
       : aj.estilo !== 'classico'
-        ? ['r', 'v', 'agua', 'bat']
-        : ['r', 'v', ...LUGARES.map(leituraDe)];
-  rodizio.visiveis = new Set(vis);
+        ? ['r', 'v', 'agua', 'bat', ...pecas[1].canais()]
+        : ['r', 'v', 'cons', ...LUGARES.map(leituraDe), ...(r ? pecas[7].canais() : [])];
+  rodizio.visiveis = comBase(vis);
   document.querySelectorAll('.pontos button').forEach(b => b.setAttribute('aria-current', b.dataset.d === pg));
   arruma();
 }
@@ -147,8 +163,32 @@ function arruma() {
   const w = pal.clientWidth,
     h = pal.clientHeight;
   if (w < 50 || h < 50) return;
-  if (pg !== 'relogios' || aj.estilo !== 'classico') {
+  if (pg !== 'relogios') {
     pecas.forEach(p => p.poe({ w, h }));
+    agenda();
+    return;
+  }
+  if (aj.estilo !== 'classico') {
+    if (!ret()) {
+      const f = Math.round(limita(Math.min(h * 0.078, w * 0.028), 21, 46)),
+        nome = Math.max(13, f * 0.55);
+      pecas[0].poe({ w, h, canto: { w: nome * 8.2 + 10, h: (f + nome) * 1.12 + 6 } });
+      pecas[1].poe({ f });
+    } else {
+      /* em pé: relógio e fila de leituras formam um bloco só, no meio da tela */
+      const fila = 60,
+        alto = pecas[0].altura(w),
+        sobra = h - fila - alto,
+        cabe = sobra >= 0,
+        cima = sobra * 0.36;
+      pecas[0].poe({ w, h: cabe ? alto + 2 * cima : h });
+      const fundo = Math.max(2, h - cima - alto - Math.min(24, sobra * 0.1) - fila) + 'px';
+      pecas[1].poe({
+        f: 26,
+        some: !cabe,
+        onde: { b0: { bottom: fundo }, b1: { bottom: fundo }, b2: { bottom: fundo } },
+      });
+    }
     agenda();
     return;
   }
@@ -170,6 +210,12 @@ function arruma() {
     pecas[0].poe({ x: (w - D) / 2, y: y0, d: D });
     for (let i = 0; i < 6; i++)
       pecas[i + 1].poe({ x: x0 + (i % 3) * (m + g), y: y1 + Math.floor(i / 3) * (m + g), d: m });
+    const lado = Math.max(2, (w - D) / 2 - 10) + 'px',
+      baixo = h - y0 - D + 'px';
+    pecas[7].poe({
+      f: Math.round(D * 0.068),
+      onde: { p0: { left: lado, bottom: baixo }, p1: { right: lado, bottom: baixo } },
+    });
     if (cabe) faixa = [0, y1 + 2 * m + g + folga * 0.28, w, 52];
   } else {
     const g = Math.max(6, w * 0.01),
@@ -206,19 +252,19 @@ function arruma() {
   regua();
   agenda();
 }
-let rg = { t: 0, b: null };
 function regua() {
   const e = $('.regua');
   if (!e || e.hidden) return;
   const larga = !ret() && e.clientWidth > 620;
-  if (Date.now() - rg.t > 10000) rg = { t: Date.now(), b: bordo() };
   const v = resumoAtual(),
+    t = tanque(),
     L = [
-      ['Consumo', le('cons') != null ? fx(le('cons'), 1) + ' km/l' : '—'],
-      ...(ret() ? [['Viagem', v ? fx(v.dist, 1) + ' km' : '—']] : []),
-      ...(larga ? [['Média da viagem', v && v.kml ? fx(v.kml, 1) + ' km/l' : '—']] : []),
-      ['Autonomia', rg.b && rg.b.aut != null ? milhar(rg.b.aut) + ' km' : '—'],
-      ...(ret() ? [] : [['Hora', hora(Date.now())]]),
+      ['Viagem', v ? fx(v.dist, 1) + ' km' : '—'],
+      ...(ret()
+        ? []
+        : [[larga ? 'Média da viagem' : 'Média', mediaViagem() == null ? '—' : fx(mediaViagem(), 1) + ' km/l']]),
+      ...(ret() && t ? [['Autonomia', t.aut != null ? milhar(t.aut) + ' km' : '—']] : []),
+      ['Hora', hora(Date.now())],
     ],
     h = L.map(([n, x]) => `<span><small>${n}</small><b>${x}</b></span>`).join('');
   if (e.dataset.h !== h) {
@@ -478,6 +524,7 @@ function mede(forca) {
   }
 }
 addEventListener('resize', () => mede(true));
+ouve('tamanho', () => requestAnimationFrame(() => mede(true)));
 addEventListener('orientationchange', () => setTimeout(() => mede(true), 250));
 W = innerWidth;
 H = innerHeight;

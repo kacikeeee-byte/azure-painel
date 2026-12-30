@@ -3,7 +3,7 @@ import { ouve, emite } from '../nucleo/eventos.js';
 import { gravacoes } from '../nucleo/armazem.js';
 import { le, ligado, con, ehDemo } from '../nucleo/estado.js';
 import { marcha } from './motor.js';
-const KS = [
+export const KS = [
   'r',
   'v',
   'agua',
@@ -14,6 +14,7 @@ const KS = [
   'avanco',
   'maf',
   'cons',
+  'lh',
   'stft1',
   'ltft1',
   'stft2',

@@ -1,6 +1,6 @@
 {
   "name": "azure-painel",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "description": "Painel OBD2 para a BMW E46 323i (MS42): Vgate por Bluetooth ou cabo K+DCAN",
   "type": "module",

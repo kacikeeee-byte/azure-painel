@@ -46,8 +46,17 @@ Abertura animada, temas anos 80 / LCD / âmbar, fundos de carbono/couro/alumíni
 16. Falta de leitura era tratada como motor desligado.
 
 ## Como foi conferido
-- 17 testes de contas e protocolo, 35 no navegador (Chromium) e 7 longos (volta completa simulada pelo Vgate e pelo cabo).
+- Na 2.0: 17 testes de contas e protocolo, 35 no navegador (Chromium) e 7 longos (volta completa simulada pelo Vgate e pelo cabo).
 - Todas as telas em 6 tamanhos, claro e escuro, sem nada fora da tela.
 - As mesmas telas no WebKit 2.52, o motor do iPhone.
 - Troca da versão antiga para a nova com o modo offline antigo instalado.
 - Falta: carro de verdade.
+
+## 2.1 (30/12/2026)
+
+- **Consumo.** Já era calculado, mas no tamanho do iPhone só aparecia no Digital. Agora está em todas as páginas de relógio: arco no vão de baixo do conta-giros, como no painel original, cantos nos Arcos e Lâminas, fila de baixo em pé. Página própria com medição que zera, consumo por faixa de velocidade, gasto parado e acerto pela bomba (`src/carro/consumo.js`).
+- **Média sem mentira.** Só conta a distância rodada enquanto o consumo era conhecido (`kmc`). Medição armada deixa de ler o ar, e antes esses quilômetros entravam de graça.
+- **Acerto pela bomba.** Fator entre os litros que entraram e os que o app mediu, só nos trechos que ele acompanhou (60% ou mais do tanque). Fora de 0,7 a 1,4 é erro de digitação e é ignorado. As correções de mistura (curta e longa) não entram na conta: elas já incluem a diferença do etanol e contariam duas vezes.
+- **Alerta grande** (`src/telas/faixa.js`): ocupa espaço próprio e a tela encolhe. Durante um teste guiado, entra na tela do teste.
+- **Caixa-preta** (`src/carro/caixa.js`): usa a memória das leituras, que passou de 3 para 4 minutos e meio.
+- **Cantos.** A escala dos Arcos encolhe só se fosse encostar na leitura do canto; `testes/tela.mjs` confere atropelo de textos em sete tamanhos de tela.

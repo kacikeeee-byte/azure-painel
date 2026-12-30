@@ -52,6 +52,7 @@ export const quando = d => {
     hora(x)
   );
 };
+export const maiuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 export const dura = s => {
   s = Math.round(s);
   const h = Math.floor(s / 3600),

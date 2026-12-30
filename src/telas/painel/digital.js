@@ -1,9 +1,10 @@
 /* Painel digital e modo Foco: números grandes, luzes de troca e blocos com a faixa normal marcada. */
-import { limita, fx } from '../../nucleo/util.js';
+import { limita } from '../../nucleo/util.js';
 import { aj } from '../../nucleo/armazem.js';
 import { le, nivel, normalAgora, foraDoNormal } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
+import { leitura } from './leitura.js';
 
 const N = 24;
 /** Fila de luzes de troca: enche nos 2.400 rpm antes do ponto e pisca ao chegar nele. */
@@ -37,7 +38,7 @@ const texto = k => {
     return m == null ? '—' : typeof m === 'number' ? m + 'ª' : m;
   }
   const x = le(k);
-  return k === 'r' && x != null ? String(Math.round(x / 10) * 10) : fx(x, CANAIS[k].d);
+  return k === 'r' && x != null ? String(Math.round(x / 10) * 10) : leitura(k).t;
 };
 
 export class Digital {
@@ -74,7 +75,14 @@ export class Digital {
         .join('');
       this.b = this.ks.slice(0, n).map((k, i) => {
         const e = this.gr.children[i];
-        return { k, e, b: e.querySelector('b'), u: e.querySelector('u'), s: e.querySelector('s') };
+        return {
+          k,
+          e,
+          b: e.querySelector('b'),
+          em: e.querySelector('em'),
+          u: e.querySelector('u'),
+          s: e.querySelector('s'),
+        };
       });
       this.tx = {};
     }
@@ -99,15 +107,16 @@ export class Digital {
     for (const o of this.b) {
       const c = CANAIS[o.k],
         x = le(o.k),
-        v = fx(x, c.d),
+        { t: v, u: un } = leitura(o.k),
         f = normalAgora(o.k),
         nv = nivel(o.k) || (aj.refs && foraDoNormal(o.k) ? 'av' : ''),
         pc = y => limita((y - c.min) / (c.max - c.min), 0, 1) * 100,
-        sig = v + nv + (f ? f.lo + '-' + f.hi : '');
+        sig = v + un + nv + (f ? f.lo + '-' + f.hi : '');
       if (this.tx[o.k] === sig) continue;
       this.tx[o.k] = sig;
       o.b.textContent = v;
-      o.e.className = 'bl ' + (x == null ? 'na' : nv);
+      o.em.textContent = un;
+      o.e.className = 'bl ' + (v === '—' ? 'na' : nv);
       o.s.style.left = x == null ? '0' : pc(x) + '%';
       o.s.style.opacity = x == null ? 0 : 1;
       if (f) {
@@ -171,8 +180,8 @@ export class Foco {
         e.dataset.t = n;
         this.ajusta(e, i, n);
       }
-      if (k === 'g') {
-        const t = v === '' ? 'Aprendendo as marchas' : 'Marcha',
+      if (k === 'g' || k === 'cons') {
+        const t = k === 'cons' ? 'Consumo, ' + leitura(k).u : v === '' ? 'Aprendendo as marchas' : 'Marcha',
           sm = e.nextElementSibling;
         if (sm.textContent !== t) sm.textContent = t;
       }

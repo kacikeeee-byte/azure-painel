@@ -1,6 +1,6 @@
 /* Tela cheia dos testes guiados. Só mostra o que o roteiro manda; sair dela para o roteiro na hora. */
 import { $, esc } from '../nucleo/util.js';
-import { ouve } from '../nucleo/eventos.js';
+import { ouve, emite } from '../nucleo/eventos.js';
 import { fala } from '../nucleo/voz.js';
 import { Roteiro, Parou } from '../carro/testes.js';
 import { motorista } from '../carro/conexao.js';
@@ -61,6 +61,7 @@ export async function roda(T, tipo, op) {
   e.innerHTML = `<div class="ch-t"><h2 id="chT">${esc(T.n)}</h2><p id="chD"></p><div class="gde" id="chL">—</div><canvas id="chG" hidden></canvas><div class="lg-t" id="chLg" hidden><span style="--c:#338CED">antes do catalisador</span><span style="--c:#E76624">depois</span></div><div class="no" id="chN" aria-live="polite"></div></div><div id="chS">${segs(0, '', 40)}</div><div class="bts">${botao('Pular etapa', 'pulaTeste', { tipo: 'txt' })}${botao('Parar', 'paraTeste')}</div>`;
   e.hidden = false;
   $('#app').inert = true;
+  emite('cheia', true);
   const R = (atual = new Roteiro(tipo, mostra));
   let res = null;
   try {
@@ -90,6 +91,7 @@ export async function roda(T, tipo, op) {
   } finally {
     motorista(null);
     atual = null;
+    emite('cheia', false); /* antes de limpar: a faixa de aviso volta para o lugar dela */
     e.hidden = true;
     e.innerHTML = '';
     $('#app').inert = false;

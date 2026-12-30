@@ -18,13 +18,17 @@ Android e computador: Chrome ou Edge. No computador também funciona o **cabo K+
 
 | Aba | Conteúdo |
 |---|---|
-| Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa. Deslize para trocar; toque num relógio para ver o gráfico e mudar a leitura |
-| Carro | Autonomia, viagens, abastecimentos, manutenção, bateria parada |
+| Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa, com o consumo de agora e a média. Deslize para trocar; toque num relógio ou num canto para ver o gráfico e mudar a leitura |
+| Carro | Autonomia, consumo com medição que zera, viagens, abastecimentos, manutenção, bateria parada |
 | Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados, gravações, cabo, relatório para o mecânico |
 | Desempenho | 0 a 100, 60 a 120, 100 a 0, 402 m, dinamômetro, voltas, força G |
 | Ajustes | Conexão, 16 temas com cor e ponteiro à escolha, painéis salvos, avisos, câmbio e combustível, cópia dos dados |
 
 No conta-giros, os segmentos vermelhos descem até 4.500 rpm com o motor frio e vão apagando conforme a água esquenta.
+
+**Consumo.** Andando, em km/l; parado, em litros por hora. A conta usa o ar que entra no motor (MAF), o etanol da gasolina escolhida e o corte de combustível ao soltar o pedal. Com dois tanques cheios registrados, o app compara com a bomba e se corrige.
+
+**Avisos.** Quando algo sai do normal aparece uma faixa grande com o que fazer, em qualquer aba. O app guarda sozinho os 3 minutos antes e o minuto depois, em Diagnóstico, Gravações (as 12 mais recentes).
 
 ## Limites
 

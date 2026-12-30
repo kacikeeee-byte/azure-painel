@@ -19,8 +19,9 @@ export function mudaCon(o) {
   const g = !('fonte' in o) ? origem : o.fonte === 'demo' || o.fonte === 'replay' ? o.fonte : 'carro';
   if (g !== origem) {
     origem = g;
-    for (const L of [min, max, hist]) for (const k in L) delete L[k];
+    /* quem escuta ainda acha as leituras e a fonte de antes: a viagem fecha e a caixa-preta termina de guardar */
     emite('origem', g);
+    for (const L of [min, max, hist]) for (const k in L) delete L[k];
   }
   Object.assign(con, o);
   emite('conexao', con);
@@ -55,7 +56,8 @@ export function poe(k, x, dur = 5000) {
   const h = hist[k] || (hist[k] = []);
   if (!h.length || t - h[h.length - 1][0] >= 450) {
     h.push([t, x]);
-    while (h.length && t - h[0][0] > 185000) h.shift();
+    /* a caixa-preta precisa de 3 minutos antes do aviso e 1 depois */
+    while (h.length && t - h[0][0] > 270000) h.shift();
   }
   emite('dado', k);
 }

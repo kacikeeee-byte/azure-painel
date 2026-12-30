@@ -53,6 +53,9 @@ const POR_CARRO = new Set([
   'batRep',
   'testesCarro',
   'pedalMin',
+  'medCons',
+  'consVel',
+  'consHist',
 ]);
 const chave = k => (EH_E46 || !POR_CARRO.has(k) ? 'azp_' + k : 'azp_' + PERFIL + '__' + k);
 
@@ -117,6 +120,7 @@ const PADRAO = {
   cambio: 'auto',
   marchas: [null, null, null, null, null],
   comb: 'comum',
+  ajBomba: 1,
   tanque: 63,
   massa: 1530,
   preco: null,
@@ -282,6 +286,7 @@ const resumoG = s => ({
   s: s.rows.length ? s.rows[s.rows.length - 1][0] : 0,
   km: s.km ?? null,
   fonte: s.fonte || null,
+  auto: s.auto || null,
 });
 export const gravacoes = {
   async lista() {

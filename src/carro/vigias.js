@@ -13,12 +13,13 @@ import { giroTroca, modoTroca } from './motor.js';
 /* ---------- lista de avisos ---------- */
 export const avisos = [];
 const ditos = new Map();
-/** nivel: 'al' perigo, 'av' atenção. `de_novo`: minutos até poder repetir. */
-export function avisa(id, nv, titulo, texto, { voz = titulo, denovo = 30 } = {}) {
+/** nivel: 'al' perigo, 'av' atenção. `denovo`: minutos até poder repetir.
+    `curto`: o que fazer, em poucas palavras, para ler de relance na faixa. `i`: símbolo. */
+export function avisa(id, nv, titulo, texto, { voz = titulo, denovo = 30, curto = '', i = 'alerta' } = {}) {
   const t = Date.now();
   if (ditos.has(id) && t - ditos.get(id) < denovo * 60000) return;
   ditos.set(id, t);
-  const a = { id, nv, titulo, texto, d: t };
+  const a = { id, nv, titulo, texto, curto, i, d: t };
   avisos.unshift(a);
   if (avisos.length > 40) avisos.pop();
   const v = viagemAtual;
@@ -33,7 +34,10 @@ export function limpaAvisos() {
   ditos.clear();
   emite('aviso', null);
 }
-const some = id => ditos.delete(id);
+/** Voltou ao normal: pode avisar de novo, e a faixa da tela some. */
+const some = id => {
+  if (ditos.delete(id)) emite('passou', id);
+};
 
 /* ---------- a cada segundo ---------- */
 const S = {};
@@ -43,7 +47,10 @@ const zera = () => {
 };
 zera();
 ouve('conexao', () => {
-  if (con.estado === 'off') zera();
+  if (con.estado !== 'off') return;
+  zera();
+  /* reconectou e ainda está quente: avisa na hora, sem esperar os 3 minutos */
+  ditos.delete('agua');
 });
 /* a demonstração tem a lista dela; ao sair, a do carro volta como estava */
 let doCarro = null;
@@ -80,7 +87,7 @@ ouve('segundo', () => {
       'av',
       'Motor demorando a esquentar',
       `Depois de ${Math.round(min)} minutos, a água está em ${Math.round(ag)} °C. O normal é passar de 88 °C. O termostato pode estar travado aberto.`,
-      { denovo: 240 },
+      { denovo: 240, curto: 'O termostato pode estar travado aberto.', i: 'termometro' },
     );
   mistura(r, cg);
   if (b != null && min > 0.7) {
@@ -92,6 +99,7 @@ ouve('segundo', () => {
         'al',
         'Alternador carregando pouco',
         `A bateria está em ${fx(b, 1)} V com o motor acima de 1.500 rpm. O normal é de 13,5 a 14,7 V. Veja correia, alternador e regulador. O carro pode apagar quando a bateria acabar.`,
+        { curto: 'O carro pode apagar quando a bateria acabar.', i: 'bateria' },
       );
     else if (nivel('bat', b) === 'al' && b < 13)
       avisa(
@@ -99,7 +107,7 @@ ouve('segundo', () => {
         'al',
         'Bateria baixa com o motor ligado',
         `${fx(b, 1)} V. Desligue o que não precisa (ar, som, desembaçador) e evite apagar o motor longe de casa.`,
-        { voz: 'Bateria baixa' },
+        { voz: 'Bateria baixa', curto: 'Desligue ar, som e desembaçador.', i: 'bateria' },
       );
     if (S.reg > 10)
       avisa(
@@ -107,11 +115,17 @@ ouve('segundo', () => {
         'al',
         'Tensão alta demais',
         `${fx(b, 1)} V é acima do normal. O regulador do alternador pode estar com defeito e isso queima módulos.`,
+        { curto: 'O regulador pode estar com defeito. Isso queima módulos.', i: 'bateria' },
       );
+    if (!nivel('bat', b)) for (const x of ['alt', 'bat', 'reg']) emite('passou', x);
   }
   const ol = le('oleo');
   if (ol != null && ol >= 135)
-    avisa('oleo', 'al', 'Óleo muito quente', `Óleo a ${Math.round(ol)} °C. Alivie o motor até baixar de 120 °C.`);
+    avisa('oleo', 'al', 'Óleo muito quente', `Óleo a ${Math.round(ol)} °C. Alivie o motor até baixar de 120 °C.`, {
+      curto: 'Alivie o pé até baixar de 120 °C.',
+      i: 'oleo',
+    });
+  else if (ol != null && ol < 125) some('oleo');
   meus();
 });
 function temperatura(ag, v, t) {
@@ -122,7 +136,12 @@ function temperatura(ag, v, t) {
       'al',
       `Água a ${Math.round(ag)} °C`,
       'Pare em local seguro, deixe o motor em marcha lenta com o ar quente no máximo e veja se baixa. Não abra o reservatório quente.',
-      { voz: `água a ${Math.round(ag)} graus`, denovo: 3 },
+      {
+        voz: `água a ${Math.round(ag)} graus`,
+        denovo: 3,
+        curto: 'Pare em local seguro e deixe em marcha lenta.',
+        i: 'termometro',
+      },
     );
   else if (ag < aj.agua - 4) some('agua');
   if (t - S.ult < 2000) return;
@@ -141,7 +160,7 @@ function temperatura(ag, v, t) {
       'av',
       'Água subindo rápido',
       `${Math.round(ag)} °C, subindo ${fx(sobe, 1)} °C por minuto. Se continuar, pare antes de ferver.`,
-      { denovo: 5 },
+      { denovo: 5, curto: 'Se continuar, pare antes de ferver.', i: 'termometro' },
     );
   else if (ag >= 100 && v > 50)
     avisa(
@@ -149,7 +168,7 @@ function temperatura(ag, v, t) {
       'av',
       'Água quente mesmo andando',
       `${Math.round(ag)} °C com vento no radiador. Confira nível, radiador, reservatório e bomba d’água.`,
-      { denovo: 20 },
+      { denovo: 20, curto: 'Confira o nível da água quando esfriar.', i: 'termometro' },
     );
   else if (ag >= 85 && osc >= 9)
     avisa(
@@ -157,7 +176,7 @@ function temperatura(ag, v, t) {
       'av',
       'Temperatura oscilando',
       `A água variou ${Math.round(osc)} °C em 2 minutos com o motor quente. Pode ser termostato ou ar no sistema.`,
-      { denovo: 60 },
+      { denovo: 60, curto: 'Pode ser termostato ou ar no sistema.', i: 'termometro' },
     );
 }
 function mistura(r, cg) {
@@ -188,7 +207,7 @@ function mistura(r, cg) {
           : dois
             ? 'Os dois bancos estão ricos: veja pressão de combustível alta ou MAF lendo a mais.'
             : 'Só este banco: veja bico pingando ou sonda lambda desse lado.'),
-      { denovo: 240 },
+      { denovo: 240, curto: 'Veja a causa provável em Diagnóstico.', i: 'mistura' },
     );
   }
 }
@@ -211,6 +230,7 @@ function meus() {
         'av',
         `${c.n} ${q} ${fx(a.lim, c.d)} ${c.u}`,
         `Seu aviso: ${c.n.toLowerCase()} está em ${fx(x, c.d)} ${c.u}.`,
+        { curto: 'Aviso que você criou.', i: c.i },
       );
   });
 }
@@ -258,7 +278,7 @@ ouve('quarto', () => {
       'av',
       'Marcha lenta irregular',
       `A rotação está oscilando ${Math.round(dp)} rpm. Costuma ser vela, bobina, bico sujo ou ar falso. Leia os códigos de falha.`,
-      { denovo: 20 },
+      { denovo: 20, curto: 'Leia os códigos de falha quando parar.', i: 'giro' },
     );
 });
 
@@ -290,7 +310,7 @@ ouve('segundo', () => {
       n.st,
       `Bateria ${n.t.toLowerCase()} antes da partida`,
       `${fx(v, 2)} V com o motor desligado. Bom é 12,4 V ou mais. Pode faltar força na partida: carregue ou faça o teste de bateria.`,
-      { denovo: 600 },
+      { denovo: 600, curto: 'Pode faltar força na partida.', i: 'bateria' },
     );
 });
 
@@ -397,7 +417,7 @@ ouve('segundo', async () => {
             'av',
             `Sonda lambda lenta, banco ${n}`,
             'Quase não oscilou nas últimas 3 medições. Isso piora consumo e mistura; ela pode estar no fim da vida.',
-            { denovo: 1440 },
+            { denovo: 1440, curto: 'Piora o consumo. Veja em Diagnóstico.', i: 'mistura' },
           );
         if (u.every(x => x.idx != null && x.idx > 0.6))
           avisa(
@@ -405,7 +425,7 @@ ouve('segundo', async () => {
             'av',
             `Catalisador fraco, banco ${n}`,
             'A sonda depois do catalisador oscila quase igual à de antes nas últimas 3 medições.',
-            { denovo: 1440 },
+            { denovo: 1440, curto: 'Veja em Diagnóstico.', i: 'motor' },
           );
       }
     }

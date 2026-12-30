@@ -13,13 +13,16 @@ import { avisos } from './carro/vigias.js';
 import { marcha, tabela } from './carro/motor.js';
 import './carro/saude.js';
 import './carro/medidas.js';
+import './carro/caixa.js';
 import './carro/pista.js';
 import './carro/navega.js';
 import './telas/carro.js';
+import './telas/consumo.js';
 import './telas/diagnostico.js';
 import './telas/desempenho.js';
 import './telas/ajustes.js';
 import './telas/detalhe.js';
+import './telas/faixa.js';
 import './telas/destino.js';
 import { iniciaAtualizacao } from './telas/atualiza.js';
 

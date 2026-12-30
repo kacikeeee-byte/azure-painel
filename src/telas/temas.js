@@ -1,12 +1,13 @@
-/* Temas do painel. `luz` acende os segmentos, `ag` é o ponteiro. Os ilustrados têm imagens em skins/. */
+/* Temas do painel. `luz` acende os segmentos, `ag` é o ponteiro. Os ilustrados têm imagens em skins/.
+   `mini`: tem desenho para cada relógio pequeno. `solta`: figura em fundo preto, que pode aparecer fora do relógio. */
 import { aj } from '../nucleo/armazem.js';
 export const TEMAS = {
   azure: { n: 'Azure', luz: '#3D9BFF', ag: '#FF6A1A', nu: '#F2F5F7' },
   noturno: { n: 'E46 à noite', luz: '#FF7A1F', ag: '#FF4B1F', nu: '#FF9A45' },
-  oni: { n: 'Samurai Oni', luz: '#FF2E3B', ag: '#FFD0D0', arte: 1, mini: 1 },
-  koi: { n: 'Koi e onda', luz: '#FFC83D', ag: '#3DB6FF', arte: 1, mini: 1 },
-  lobo: { n: 'Lobo', luz: '#7CC4FF', ag: '#E6F1FF', arte: 1, mini: 1 },
-  sakura: { n: 'Sakura', luz: '#FF6FAE', ag: '#FFE1EE', arte: 1, mini: 1 },
+  oni: { n: 'Samurai Oni', luz: '#FF2E3B', ag: '#FFD0D0', arte: 1, mini: 1, solta: 1 },
+  koi: { n: 'Koi e onda', luz: '#FFC83D', ag: '#3DB6FF', arte: 1, mini: 1, solta: 1 },
+  lobo: { n: 'Lobo', luz: '#7CC4FF', ag: '#E6F1FF', arte: 1, mini: 1, solta: 1 },
+  sakura: { n: 'Sakura', luz: '#FF6FAE', ag: '#FFE1EE', arte: 1, mini: 1, solta: 1 },
   dragao: { n: 'Dragão', luz: '#FF5A1F', ag: '#FFCF5A', arte: 1 },
   caveira: { n: 'Caveira', luz: '#FF3B46', ag: '#FFFFFF', arte: 1 },
   raposa: { n: 'Raposa', luz: '#FF8A1F', ag: '#FFE3C2', arte: 1 },

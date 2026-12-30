@@ -228,6 +228,72 @@ test('água: aparece logo ao conectar e nunca fica mais de 5 s sem leitura, nem 
   }
   assert.ok(L.length >= 7);
 });
+test('consumo: litros por hora na lenta e km/l na estrada batem com a conta feita à mão', () => {
+  /* gasolina com 32% de etanol: 12,8 g de ar por grama e 756 g por litro */
+  const l = litrosPorGrama(0.32);
+  assert.ok(Math.abs(l * 3.8 * 3600 - 1.41) < 0.02, 'lenta com 3,8 g/s: ' + l * 3.8 * 3600);
+  assert.ok(Math.abs(100 / (l * 18 * 3600) - 14.92) < 0.1, '100 km/h com 18 g/s: ' + 100 / (l * 18 * 3600));
+});
+test('acerto pela bomba compara só o que o app acompanhou', async () => {
+  const { acertoBomba } = await import('../src/carro/consumo.js');
+  const ab = [
+    { d: 0, km: 1000, l: 40, cheio: true },
+    { d: 50, km: 1200, l: 10, cheio: false },
+    { d: 100, km: 1400, l: 34, cheio: true },
+  ];
+  /* 400 km, 44 litros na bomba; o app viu tudo e mediu 40 */
+  assert.ok(Math.abs(acertoBomba(ab, [{ d: 10, dist: 400, kmc: 400, litros: 40 }]).f - 1.1) < 1e-9);
+  /* viu só 300 km e mediu 30 litros: a parte dele na bomba é 33 */
+  assert.ok(Math.abs(acertoBomba(ab, [{ d: 10, dist: 300, kmc: 300, litros: 30 }]).f - 1.1) < 1e-9);
+  /* viagens já corrigidas não são corrigidas de novo */
+  assert.ok(Math.abs(acertoBomba(ab, [{ d: 10, dist: 400, kmc: 400, litros: 44, ac: 1.1 }]).f - 1.1) < 1e-9);
+  assert.equal(acertoBomba(ab, [{ d: 10, dist: 100, kmc: 100, litros: 10 }]), null, 'viu pouco demais');
+  assert.equal(acertoBomba(ab.slice(0, 2), [{ d: 10, dist: 400, litros: 40 }]), null, 'só um tanque cheio');
+  assert.equal(acertoBomba([], []), null);
+  const r = acertoBomba(ab, [{ d: 10, dist: 400, kmc: 400, litros: 15 }]);
+  assert.ok(r.ruim && r.f === 1, 'litros digitados errado não mudam a conta');
+});
+test('velocidade firme: 5 s sem variar mais que 5 km/h', async () => {
+  const { firme } = await import('../src/carro/consumo.js');
+  const roda = f => {
+    const L = [];
+    let r;
+    for (let t = 0; t <= 8000; t += 250) r = firme(L, t, f(t));
+    return r;
+  };
+  assert.equal(
+    roda(() => 90),
+    true,
+  );
+  assert.equal(
+    roda(t => 88 + (t % 1000 ? 2 : 0)),
+    true,
+  );
+  assert.equal(
+    roda(t => 40 + t / 250),
+    false,
+    'acelerando',
+  );
+  const L = [];
+  assert.equal(firme(L, 0, 90), false, 'acabou de começar');
+});
+test('caixa-preta: linhas de meio em meio segundo, sem inventar leitura vencida', async () => {
+  const { linhasDe } = await import('../src/carro/caixa.js');
+  const h = {
+    agua: [
+      [0, 90],
+      [4000, 95],
+    ],
+    r: Array.from({ length: 40 }, (_, i) => [i * 500, 2000 + i]),
+  };
+  const R = linhasDe(h, 0, 20000, ['r', 'agua', 'bat']);
+  assert.equal(R.length, 41);
+  assert.deepEqual(R[0], [0, 2000, 90, null]);
+  assert.deepEqual(R[7], [3.5, 2007, 90, null]);
+  assert.deepEqual(R[8], [4, 2008, 95, null]);
+  assert.equal(R[32][2], 95, '12 s depois ainda vale');
+  assert.equal(R[33][2], null, 'passou disso, fica vazio');
+});
 test('pé parado ao reconectar não é corte de combustível; pé solto é', async () => {
   const E = await import('../src/nucleo/estado.js'),
     { emCorte } = await import('../src/carro/motor.js');

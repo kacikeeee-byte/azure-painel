@@ -22,6 +22,7 @@ export const CANAIS = {
   avanco: { n: 'Avanço da ignição', c: 'Avanço', u: '°', min: -10, max: 50, d: 1, i: 'faisca' },
   maf: { n: 'Fluxo de ar', c: 'Fluxo de ar', u: 'g/s', min: 0, max: 200, d: 1, i: 'ar' },
   cons: { n: 'Consumo', c: 'Consumo', u: 'km/l', min: 0, max: 30, d: 1, i: 'bomba' },
+  lh: { n: 'Consumo por hora', c: 'Por hora', u: 'l/h', min: 0, max: 40, d: 1, i: 'bomba' },
   pot: { n: 'Potência estimada', c: 'Potência', u: 'cv', min: 0, max: 220, d: 0, i: 'carga' },
   stft1: {
     n: 'Correção curta, banco 1',

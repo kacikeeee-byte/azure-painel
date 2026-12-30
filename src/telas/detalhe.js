@@ -7,6 +7,7 @@ import { CANAIS, ORDEM, textoRef } from '../carro/canais.js';
 import { caboAtual } from '../carro/conexao.js';
 import { vermelho } from '../carro/motor.js';
 import { acao, folha, folhaAberta, mudaAj, botao, opcoes } from './ui.js';
+import { EXTRAS, leitura } from './painel/leitura.js';
 import { traca, limites, maisPerto, sobDedo } from './grafico.js';
 
 const FRASE = {
@@ -14,6 +15,12 @@ const FRASE = {
   lenta: 'para a lenta quente',
   fria: 'para a lenta fria',
   roda: 'para o motor rodando',
+};
+/* explicação das contas do app */
+const LIVRE = {
+  media:
+    'Conta desde que o motor ligou e aparece depois de 300 metros. Para medir um trecho seu, use a medição que zera.',
+  aut: 'Vem do último tanque cheio registrado e do consumo do carro.',
 };
 let k = null,
   cur = null,
@@ -25,31 +32,39 @@ export const lista = (atual, L = escolhiveis(atual)) =>
   L.map(x => `<option value="${x}"${x === atual ? ' selected' : ''}>${CANAIS[x].n}</option>`).join('');
 
 function pinta() {
-  const cv = $('#dtG');
-  if (!cv || !k) return;
-  const c = CANAIS[k],
+  if (!k || !$('#dtV')) return;
+  if (EXTRAS[k]) {
+    $('#dtV').textContent = EXTRAS[k].x();
+    return;
+  }
+  const cv = $('#dtG'),
+    c = CANAIS[k],
+    q = leitura(k),
     x = le(k),
     t = performance.now(),
     P = (hist[k] || []).map(([a, b]) => [(a - t) / 1000, b]).filter(p => p[0] > -180),
     f = normalAgora(k),
     nv = nivel(k) || (foraDoNormal(k) ? 'av' : '');
-  $('#dtV').textContent = fx(x, c.d);
+  $('#dtV').textContent = q.t;
+  $('#dtU').textContent = q.u;
   $('#dtV').className = nv ? nv + '-t' : '';
   const s = FRASE[situacao()];
   $('#dtE').textContent =
-    x == null
-      ? ligado()
-        ? 'O carro não está mandando esta leitura.'
-        : 'Conecte o carro para ver ao vivo.'
-      : nv === 'al'
-        ? 'Fora do limite.'
-        : nv === 'av'
-          ? `Fora do normal ${s}.`
-          : f && x < f.lo
-            ? 'Ainda aquecendo.'
-            : f
-              ? `Normal ${s}.`
-              : '';
+    x == null && q.t !== '—'
+      ? 'Parado com o motor ligado: litros por hora.'
+      : x == null
+        ? ligado()
+          ? 'O carro não está mandando esta leitura.'
+          : 'Conecte o carro para ver ao vivo.'
+        : nv === 'al'
+          ? 'Fora do limite.'
+          : nv === 'av'
+            ? `Fora do normal ${s}.`
+            : f && x < f.lo
+              ? 'Ainda aquecendo.'
+              : f
+                ? `Normal ${s}.`
+                : '';
   $('#dtMin').textContent = fx(min[k], c.d) + (min[k] != null ? ' ' + c.u : '');
   $('#dtMax').textContent = fx(max[k], c.d) + (max[k] != null ? ' ' + c.u : '');
   cv.hidden = P.length < 3;
@@ -74,20 +89,40 @@ function pinta() {
     ? `${fx(p[1], c.d)} ${c.u}, há ${cronometro(-p[0])}`
     : 'Últimos 3 minutos' + (f ? '. A área clara é a faixa normal.' : '');
 }
-acao({
-  detalhe(el) {
-    k = el.dataset.d;
-    const lugar = el.dataset.lugar,
-      c = CANAIS[k],
-      retrato = document.body.classList.contains('ret') && (k === 'r' || k === 'v') && el.classList.contains('gr');
-    cur = null;
-    const b = folha(
-      c.n,
-      `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div><p id="dtE"></p></div>
+/** Lugares que aceitam também as contas do app, que não têm escala. */
+const ehCanto = l => /^[bcp]\d$/.test(l || '');
+const troca = (lugar, atual) =>
+  lugar
+    ? `<label class="cp" style="margin-top:22px"><span>Mostrar neste lugar</span><select id="dtS">${
+        ehCanto(lugar)
+          ? `<optgroup label="Viagem e consumo">${Object.entries(EXTRAS)
+              .map(([x, e]) => `<option value="${x}"${x === atual ? ' selected' : ''}>${e.n}</option>`)
+              .join('')}</optgroup><optgroup label="Leituras do carro">${lista(atual)}</optgroup>`
+          : lista(atual)
+      }</select></label>`
+    : '';
+/* de onde vem o número: leva para a página que explica */
+const LEVA = {
+  cons: ['Abrir consumo', 'carro/consumo'],
+  lh: ['Abrir consumo', 'carro/consumo'],
+  media: ['Abrir consumo', 'carro/consumo'],
+  gasto: ['Abrir consumo', 'carro/consumo'],
+  aut: ['Ver o tanque', 'carro'],
+  viagem: ['Ver viagens', 'carro/viagens'],
+};
+function mostra(novo, lugar, retrato) {
+  const e = EXTRAS[novo],
+    c = e || CANAIS[novo],
+    leva = LEVA[novo] ? botao(LEVA[novo][0], null, { ir: LEVA[novo][1] }) : '';
+  const b = folha(
+    c.n,
+    e
+      ? `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div></div>${LIVRE[novo] ? `<p>${LIVRE[novo]}</p>` : ''}${troca(lugar, novo)}${leva ? `<div class="bts">${leva}</div>` : ''}`
+      : `<div class="heroi"><div class="gd"><span id="dtV">—</span><small id="dtU">${c.u}</small></div><p id="dtE"></p></div>
       <canvas class="gf" id="dtG" hidden></canvas><p class="mut" id="dtC" style="font-size:14px"></p>
       <div class="nums"><div><small>Menor</small><b id="dtMin">—</b></div><div><small>Maior</small><b id="dtMax">—</b></div></div>
-      ${EH_E46 && textoRef(k) ? `<p>${textoRef(k)}</p>` : ''}
-      ${lugar ? `<label class="cp" style="margin-top:22px"><span>Mostrar neste lugar</span><select id="dtS">${lista(k)}</select></label>` : ''}
+      ${EH_E46 && textoRef(novo) ? `<p>${textoRef(novo)}</p>` : ''}
+      ${troca(lugar, novo)}
       ${
         retrato
           ? `<h3 class="sub">Relógio grande</h3>${opcoes('heroi', [
@@ -96,28 +131,36 @@ acao({
             ])}`
           : ''
       }
-      <div class="bts">${botao('Zerar menor e maior', 'zeraPicos', { tipo: 'txt' })}</div>`,
-      {
-        fecha: () => {
-          k = null;
-        },
+      <div class="bts">${leva}${botao('Zerar menor e maior', 'zeraPicos', { tipo: 'txt' })}</div>`,
+    {
+      fecha: () => {
+        k = null;
       },
-    );
-    if (lugar)
-      $('#dtS', b).onchange = e => {
-        mudaAj('troca', { ...aj.troca, [lugar]: e.target.value });
-        k = e.target.value;
-        const n = CANAIS[k];
-        $('#folhaC h2').textContent = n.n;
-        $('.gd small', b).textContent = n.u;
-        pinta();
-      };
+    },
+  );
+  k = novo;
+  cur = null;
+  if (lugar)
+    $('#dtS', b).onchange = x => {
+      mudaAj('troca', { ...aj.troca, [lugar]: x.target.value });
+      mostra(x.target.value, lugar);
+    };
+  if (!e)
     sobDedo($('#dtG', b), x => {
       cur = x == null || !px ? null : px(x);
       pinta();
     });
-    pinta();
-    requestAnimationFrame(pinta);
+  pinta();
+  requestAnimationFrame(pinta);
+}
+acao({
+  detalhe(el) {
+    const q = el.dataset.d;
+    mostra(
+      q,
+      el.dataset.lugar,
+      document.body.classList.contains('ret') && (q === 'r' || q === 'v') && el.classList.contains('gr'),
+    );
   },
   zeraPicos() {
     zeraPicos();
