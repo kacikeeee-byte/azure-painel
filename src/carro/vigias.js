@@ -1,0 +1,450 @@
+/* Vigias: olham as leituras o tempo todo e avisam quando algo sai do normal, com o que fazer.
+   Uma função só por assunto. Na versão antiga duas tinham o mesmo nome e estes avisos nunca disparavam. */
+import { ouve, emite } from '../nucleo/eventos.js';
+import { aj, ler, guardar, EH_E46 } from '../nucleo/armazem.js';
+import { le, nivel, ligado, ehDemo, con, situacao } from '../nucleo/estado.js';
+import { CANAIS } from './canais.js';
+import { fala, bip } from '../nucleo/voz.js';
+import { espera, fx, media, mediana } from '../nucleo/util.js';
+import { elmAtual, caboAtual, exclusivo, reg, rodizio } from './conexao.js';
+import { atual as viagemAtual, bordo, vencidas } from './viagem.js';
+import { giroTroca, modoTroca } from './motor.js';
+
+/* ---------- lista de avisos ---------- */
+export const avisos = [];
+const ditos = new Map();
+/** nivel: 'al' perigo, 'av' atenção. `de_novo`: minutos até poder repetir. */
+export function avisa(id, nv, titulo, texto, { voz = titulo, denovo = 30 } = {}) {
+  const t = Date.now();
+  if (ditos.has(id) && t - ditos.get(id) < denovo * 60000) return;
+  ditos.set(id, t);
+  const a = { id, nv, titulo, texto, d: t };
+  avisos.unshift(a);
+  if (avisos.length > 40) avisos.pop();
+  const v = viagemAtual;
+  if (v) v.avisos++;
+  bip(660, 0.18, 0.28, 'sawtooth');
+  setTimeout(() => bip(500, 0.24, 0.28, 'sawtooth'), 220);
+  fala('Atenção. ' + voz);
+  emite('aviso', a);
+}
+export function limpaAvisos() {
+  avisos.length = 0;
+  ditos.clear();
+  emite('aviso', null);
+}
+const some = id => ditos.delete(id);
+
+/* ---------- a cada segundo ---------- */
+const S = {};
+const zera = () => {
+  for (const k in S) delete S[k];
+  Object.assign(S, { ligou: 0, mov: 0, m1: 0, m2: 0, alt: 0, reg: 0, h: [], ap: {}, lenta: [], ult: 0 });
+};
+zera();
+ouve('conexao', () => {
+  if (con.estado === 'off') zera();
+});
+ouve('segundo', () => {
+  if (!ligado() || con.fonte === 'replay' || le('r') == null) return;
+  const r = le('r'),
+    v = le('v') || 0,
+    ag = le('agua'),
+    b = le('bat'),
+    cg = le('carga'),
+    t = Date.now();
+  if (r < 400) {
+    S.ligou = 0;
+    return;
+  }
+  if (!S.ligou) S.ligou = t;
+  if (v > 20) S.mov++;
+  const min = (t - S.ligou) / 60000;
+  temperatura(ag, v, t);
+  if (EH_E46 && ag != null && min > 12 && S.mov > 300 && ag < 78)
+    avisa(
+      'termo',
+      'av',
+      'Motor demorando a esquentar',
+      `Depois de ${Math.round(min)} minutos, a água está em ${Math.round(ag)} °C. O normal é passar de 88 °C. O termostato pode estar travado aberto.`,
+      { denovo: 240 },
+    );
+  mistura(r, cg);
+  if (b != null && min > 0.7) {
+    S.alt = r > 1500 && b < 13 ? S.alt + 1 : 0;
+    S.reg = b > 15.2 ? S.reg + 1 : 0;
+    if (S.alt > 20)
+      avisa(
+        'alt',
+        'al',
+        'Alternador carregando pouco',
+        `A bateria está em ${fx(b, 1)} V com o motor acima de 1.500 rpm. O normal é de 13,5 a 14,7 V. Veja correia, alternador e regulador. O carro pode apagar quando a bateria acabar.`,
+      );
+    else if (nivel('bat', b) === 'al' && b < 13)
+      avisa(
+        'bat',
+        'al',
+        'Bateria baixa com o motor ligado',
+        `${fx(b, 1)} V. Desligue o que não precisa (ar, som, desembaçador) e evite apagar o motor longe de casa.`,
+        { voz: 'Bateria baixa' },
+      );
+    if (S.reg > 10)
+      avisa(
+        'reg',
+        'al',
+        'Tensão alta demais',
+        `${fx(b, 1)} V é acima do normal. O regulador do alternador pode estar com defeito e isso queima módulos.`,
+      );
+  }
+  const ol = le('oleo');
+  if (ol != null && ol >= 135)
+    avisa('oleo', 'al', 'Óleo muito quente', `Óleo a ${Math.round(ol)} °C. Alivie o motor até baixar de 120 °C.`);
+  meus();
+});
+function temperatura(ag, v, t) {
+  if (ag == null) return;
+  if (ag >= aj.agua)
+    avisa(
+      'agua',
+      'al',
+      `Água a ${Math.round(ag)} °C`,
+      'Pare em local seguro, deixe o motor em marcha lenta com o ar quente no máximo e veja se baixa. Não abra o reservatório quente.',
+      { voz: `água a ${Math.round(ag)} graus`, denovo: 3 },
+    );
+  else if (ag < aj.agua - 4) some('agua');
+  if (t - S.ult < 2000) return;
+  S.ult = t;
+  S.h.push([t, ag]);
+  S.h = S.h.filter(x => t - x[0] < 180000);
+  if (S.h.length < 20) return;
+  const a = S.h.find(x => t - x[0] >= 55000 && t - x[0] <= 65000);
+  if (!a) return;
+  const sobe = (ag - a[1]) / ((t - a[0]) / 60000),
+    u = S.h.filter(x => t - x[0] < 120000).map(x => x[1]),
+    osc = Math.max(...u) - Math.min(...u);
+  if (ag >= 98 && sobe >= 1.5)
+    avisa(
+      'sobe',
+      'av',
+      'Água subindo rápido',
+      `${Math.round(ag)} °C, subindo ${fx(sobe, 1)} °C por minuto. Se continuar, pare antes de ferver.`,
+      { denovo: 5 },
+    );
+  else if (ag >= 100 && v > 50)
+    avisa(
+      'andando',
+      'av',
+      'Água quente mesmo andando',
+      `${Math.round(ag)} °C com vento no radiador. Confira nível, radiador, reservatório e bomba d’água.`,
+      { denovo: 20 },
+    );
+  else if (ag >= 85 && osc >= 9)
+    avisa(
+      'oscila',
+      'av',
+      'Temperatura oscilando',
+      `A água variou ${Math.round(osc)} °C em 2 minutos com o motor quente. Pode ser termostato ou ar no sistema.`,
+      { denovo: 60 },
+    );
+}
+function mistura(r, cg) {
+  const cruz = r > 1200 && cg != null && cg > 20 && cg < 70,
+    soma = n => {
+      const s = le('stft' + n),
+        l = le('ltft' + n);
+      return s == null && l == null ? null : (s || 0) + (l || 0);
+    };
+  for (const n of [1, 2]) {
+    const t = soma(n);
+    if (t == null) continue;
+    const k = 'm' + n;
+    if (cruz) S[k] = Math.abs(t) > 15 ? S[k] + 1 : Math.max(0, S[k] - 2);
+    if (S[k] <= 30) continue;
+    const o = soma(3 - n) || 0,
+      dois = Math.abs(o) > 12 && Math.sign(o) === Math.sign(t),
+      pobre = t > 0;
+    avisa(
+      'mist' + n + pobre,
+      'av',
+      `Mistura ${pobre ? 'pobre' : 'rica'} no banco ${n}`,
+      `A central está ${pobre ? 'colocando' : 'tirando'} ${fx(Math.abs(t))}% de combustível há mais de 30 segundos (banco ${n}, cilindros ${n === 1 ? '1 a 3' : '4 a 6'}). ` +
+        (pobre
+          ? dois
+            ? 'Os dois bancos estão pobres: procure ar falso, sensor MAF sujo ou pressão de combustível baixa.'
+            : 'Só este banco: procure vazamento de vácuo ou bico entupido desse lado.'
+          : dois
+            ? 'Os dois bancos estão ricos: veja pressão de combustível alta ou MAF lendo a mais.'
+            : 'Só este banco: veja bico pingando ou sonda lambda desse lado.'),
+      { denovo: 240 },
+    );
+  }
+}
+/* avisos criados pelo dono do carro */
+function meus() {
+  (aj.avisos || []).forEach((a, i) => {
+    const x = le(a.k),
+      c = CANAIS[a.k];
+    if (x == null || !c) return;
+    const passou = a.op === '>' ? x > a.lim : x < a.lim;
+    S.ap[i] = passou ? (S.ap[i] || 0) + 1 : 0;
+    if (!passou) {
+      some('meu' + i);
+      return;
+    }
+    const q = a.op === '>' ? 'acima de' : 'abaixo de';
+    if (S.ap[i] >= Math.max(1, a.s))
+      avisa(
+        'meu' + i,
+        'av',
+        `${c.n} ${q} ${fx(a.lim, c.d)} ${c.u}`,
+        `Seu aviso: ${c.n.toLowerCase()} está em ${fx(x, c.d)} ${c.u}.`,
+      );
+  });
+}
+
+/* ---------- luz e bipe de troca ---------- */
+let trocou = false;
+ouve('dado', k => {
+  if (k !== 'r' || !ligado()) return;
+  const r = le('r') || 0,
+    g = giroTroca();
+  if (r >= g && !trocou) {
+    trocou = true;
+    if (modoTroca === 'eco') bip(1046, 0.08, 0.12, 'sine');
+    else {
+      bip(1400, 0.07);
+      setTimeout(() => bip(1400, 0.07), 110);
+    }
+  } else if (r < g - 400) trocou = false;
+});
+
+/* ---------- marcha lenta: quanto oscila ---------- */
+let am = [];
+ouve('quarto', () => {
+  if (!ligado() || con.fonte === 'replay') {
+    am = [];
+    return;
+  }
+  const r = le('r');
+  if (situacao() !== 'lenta' || r == null || (le('v') || 0) >= 2) {
+    am = [];
+    return;
+  }
+  am.push(r);
+  if (am.length < 64) return;
+  const a = am;
+  am = [];
+  const med = mediana(a),
+    dp = Math.sqrt(media(a.map(x => (x - med) ** 2))),
+    quedas = a.filter(x => x < med - 70).length,
+    nota = Math.max(0, Math.min(100, Math.round(100 - dp * 1.6 - quedas * 4)));
+  if (!ehDemo()) guardar('lenta', [{ d: Date.now(), med, dp, quedas, nota }, ...ler('lenta', [])].slice(0, 30));
+  if (nota < 55)
+    avisa(
+      'lenta',
+      'av',
+      'Marcha lenta irregular',
+      `A rotação está oscilando ${Math.round(dp)} rpm. Costuma ser vela, bobina, bico sujo ou ar falso. Leia os códigos de falha.`,
+      { denovo: 20 },
+    );
+});
+
+/* ---------- bateria antes da partida ---------- */
+let rep = { a: [], ok: false };
+export const notaBat = v =>
+  v >= 12.4 ? { st: 'ok', t: 'Boa' } : v >= 12.1 ? { st: 'av', t: 'Meio fraca' } : { st: 'al', t: 'Fraca' };
+ouve('conexao', () => {
+  if (con.estado === 'off') rep = { a: [], ok: false };
+});
+ouve('segundo', () => {
+  if (rep.ok || ehDemo() || con.fonte === 'replay' || !['on', 'semcarro'].includes(con.estado)) return;
+  const r = le('r'),
+    b = le('bat');
+  if (b == null) return;
+  if (r != null && r > 300) {
+    rep.ok = true;
+    return;
+  }
+  rep.a.push(b);
+  if (rep.a.length < 8) return;
+  rep.ok = true;
+  const v = mediana(rep.a),
+    n = notaBat(v);
+  guardar('batRep', [{ d: Date.now(), v }, ...ler('batRep', [])].slice(0, 60));
+  if (n.st !== 'ok')
+    avisa(
+      'batrep',
+      n.st,
+      `Bateria ${n.t.toLowerCase()} antes da partida`,
+      `${fx(v, 2)} V com o motor desligado. Bom é 12,4 V ou mais. Pode faltar força na partida: carregue ou faça o teste de bateria.`,
+      { denovo: 600 },
+    );
+});
+
+/* ---------- sondas e catalisador, sozinho, em cruzeiro ---------- */
+let vc = { t: 0, on: false };
+const trocas = a => {
+  let n = 0;
+  for (let i = 1; i < a.length; i++) if ((a[i - 1][1] - 0.45) * (a[i][1] - 0.45) < 0) n++;
+  const d = a.length > 1 ? a[a.length - 1][0] - a[0][0] : 0;
+  return d > 5 ? (n / d) * 10 : null;
+};
+const faixa = a => (a.length ? Math.max(...a.map(x => x[1])) - Math.min(...a.map(x => x[1])) : null);
+/** Teste guiado: só as sondas, por `s` segundos, o mais rápido possível. */
+export async function leSondas(s, { vivo = () => true, aoLer = () => {} } = {}) {
+  const e = elmAtual();
+  if (!e) return null;
+  const P = ['14', '18', '15', '19'].filter(p => e.sup.has(p));
+  if (!P.length) return null;
+  const d = Object.fromEntries(P.map(p => [p, []])),
+    t0 = performance.now();
+  return exclusivo(async () => {
+    while (performance.now() - t0 < s * 1000 && vivo())
+      for (const p of P) {
+        let b = null;
+        try {
+          b = await e.pid(p, 1500);
+        } catch (x) {
+          if (x.tipo === 'caiu') throw x;
+        }
+        if (b && b.length) d[p].push([(performance.now() - t0) / 1000, b[0] / 200]);
+        aoLer(d);
+      }
+    return d;
+  });
+}
+/** Em viagem: um banco de cada vez, intercalado com o painel, que continua funcionando. */
+async function sondasEmViagem(vivo) {
+  const e = elmAtual(),
+    d = {};
+  for (const par of [
+    ['14', '15'],
+    ['18', '19'],
+  ]) {
+    const P = par.filter(p => e.sup.has(p));
+    if (!P.length) continue;
+    const t0 = performance.now();
+    P.forEach(p => {
+      d[p] = [];
+    });
+    rodizio.intercala(P, (p, b) => {
+      /* a última resposta do banco anterior pode chegar já nesta volta */ if (P.includes(p) && b.length)
+        d[p].push([(performance.now() - t0) / 1000, b[0] / 200]);
+    });
+    while (performance.now() - t0 < 15000 && vivo()) await espera(300);
+    rodizio.intercala(null, null);
+    if (!vivo()) break;
+  }
+  return d;
+}
+export function analisaSondas(d) {
+  const R = [];
+  for (const [n, a, p] of [
+    [1, '14', '15'],
+    [2, '18', '19'],
+  ]) {
+    if (!d[a] || !d[a].length) continue;
+    const tp = trocas(d[a]),
+      fp = faixa(d[a]),
+      fo = d[p] && d[p].length ? faixa(d[p]) : null;
+    if (tp == null) continue;
+    R.push({
+      n,
+      tp,
+      fp,
+      fo,
+      min: Math.min(...d[a].map(x => x[1])),
+      max: Math.max(...d[a].map(x => x[1])),
+      idx: fo != null && fp > 0.2 ? Math.min(1, fo / fp) : null,
+    });
+  }
+  return R;
+}
+ouve('segundo', async () => {
+  if (vc.on || !elmAtual() || caboAtual() || ehDemo() || !ligado() || Date.now() - vc.t < 600000) return;
+  const r = le('r') || 0,
+    ac = le('acel');
+  if (!((le('agua') || 0) >= 80 && r >= 1300 && r <= 3200 && (le('v') || 0) >= 35 && (ac == null || ac < 60))) return;
+  vc = { t: Date.now(), on: true };
+  try {
+    const e0 = elmAtual(),
+      d = await sondasEmViagem(() => ligado() && elmAtual() === e0 && (le('acel') || 0) < 70),
+      b = analisaSondas(d);
+    if (b.length) {
+      const H = [{ d: Date.now(), b }, ...ler('vigiaCat', [])].slice(0, 40);
+      guardar('vigiaCat', H);
+      for (const n of [1, 2]) {
+        const u = H.slice(0, 3)
+          .map(h => h.b.find(x => x.n === n))
+          .filter(Boolean);
+        if (u.length < 3) continue;
+        if (u.every(x => x.tp < 2))
+          avisa(
+            'sonda' + n,
+            'av',
+            `Sonda lambda lenta, banco ${n}`,
+            'Quase não oscilou nas últimas 3 medições. Isso piora consumo e mistura; ela pode estar no fim da vida.',
+            { denovo: 1440 },
+          );
+        if (u.every(x => x.idx != null && x.idx > 0.6))
+          avisa(
+            'cat' + n,
+            'av',
+            `Catalisador fraco, banco ${n}`,
+            'A sonda depois do catalisador oscila quase igual à de antes nas últimas 3 medições.',
+            { denovo: 1440 },
+          );
+      }
+    }
+  } catch (e) {
+    reg('Vigia das sondas: ' + ((e && e.message) || e));
+  } finally {
+    rodizio.intercala(null, null);
+    vc.on = false;
+  }
+});
+
+/* ---------- luzes do painel ---------- */
+let lz = { t: 0, b: null, rev: [] };
+/** O que está fora do normal agora: [ícone, nível, texto, destino]. */
+export function luzes() {
+  const L = [],
+    t = Date.now();
+  if (['on', 'semcarro'].includes(con.estado))
+    for (const [k, i] of [
+      ['agua', 'termometro'],
+      ['oleo', 'oleo'],
+      ['bat', 'bateria'],
+    ]) {
+      const x = le(k),
+        n = nivel(k, x);
+      if (n) L.push([i, n, `${CANAIS[k].c} ${fx(x, CANAIS[k].d)} ${CANAIS[k].u}`, 'diagnostico']);
+    }
+  const pr = ler('ultDtc');
+  if (pr && pr.c && pr.c.length && t - pr.d < 30 * 864e5)
+    L.push([
+      'motor',
+      pr.mil ? 'al' : 'av',
+      pr.c.length === 1 ? 'Código ' + pr.c[0] : pr.c.length + ' códigos de falha',
+      'diagnostico/codigos',
+    ]);
+  if (t - lz.t > 15000) {
+    lz = { t, b: bordo(), rev: vencidas() };
+  }
+  if (lz.b && lz.b.aut != null && lz.b.aut < 70)
+    L.push(['bomba', lz.b.aut < 30 ? 'al' : 'av', `Autonomia ${Math.round(lz.b.aut)} km`, 'carro']);
+  if (lz.rev.length)
+    L.push([
+      'chave',
+      'av',
+      lz.rev.length === 1 ? lz.rev[0].n + ' vencida' : lz.rev.length + ' revisões vencidas',
+      'carro/manutencao',
+    ]);
+  return L;
+}
+ouve('ajustes', () => {
+  lz.t = 0;
+});
+ouve('viagem', () => {
+  lz.t = 0;
+});

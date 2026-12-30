@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#050505">
-<title>Azure Painel OBD2</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icone-192.png">
-<link rel="stylesheet" href="fontes/fontes.css">
+<title>Azure, versão anterior</title>
+
+<link rel="apple-touch-icon" href="../icone-192.png">
+<link rel="stylesheet" href="../fontes/fontes.css">
 <style>
 /* VOICE: painel de instrumentos de carro, direto e legível numa olhada
    IDEA: um cluster de instrumentos de verdade, analógico (ponteiros, bisel) ou digital (barra de LEDs, blocos)
@@ -767,8 +767,8 @@ return {gatinho:{hero:gatinhoHero,sec:gatinhoSec,mini:gatinhoMini},dragao:{hero:
   caveira:{hero:caveiraHero,sec:caveiraSec,mini:caveiraMini},sakura:{hero:sakuraHero,sec:sakuraSec,mini:sakuraMini},galaxia:{hero:galaxiaHero,sec:galaxiaSec,mini:galaxiaMini},tigre:{hero:tigreHero,sec:tigreSec,mini:tigreMini}}})();
 const ARTE_IMG={caveira:'mrv',dragao:'mrv',galaxia:'mrv',gatinho:'mrv',koi:'mrv',lobo:'mrv',nitro:'mrv',oni:'mrv',policia:'mrv',raposa:'mrv',sakura:'mrv',tigre:'mrv',toquio:'mrv',under:'mrv'};/* skins com um desenho próprio para cada relógio pequeno: skins/<id>-m1..m6.webp */
 const ARTE_MINI=['koi', 'lobo', 'oni', 'sakura'];const MINI_POS=['agua','bat','adm','carga','acel','avanco'];
-const miniURL=(sk,id)=>{if(!ARTE_MINI.includes(sk))return null;let i=MINI_POS.indexOf(id);if(i<0)i=[...String(id)].reduce((a,c)=>a+c.charCodeAt(0),0)%6;return `skins/${sk}-m${i+1}.webp`};const artCache={};
-function artURL(sk,t){{const l=t==='hero'?'v':t==='sec'?'r':'m';if(ARTE_IMG[sk]&&ARTE_IMG[sk].includes(l))return `skins/${sk}-${l}.webp`}const k=sk+'|'+t;if(!artCache[k]){const f=A2[sk]&&A2[sk][t];if(!f)return null;artCache[k]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(f())}return artCache[k]}
+const miniURL=(sk,id)=>{if(!ARTE_MINI.includes(sk))return null;let i=MINI_POS.indexOf(id);if(i<0)i=[...String(id)].reduce((a,c)=>a+c.charCodeAt(0),0)%6;return `../skins/${sk}-m${i+1}.webp`};const artCache={};
+function artURL(sk,t){{const l=t==='hero'?'v':t==='sec'?'r':'m';if(ARTE_IMG[sk]&&ARTE_IMG[sk].includes(l))return `../skins/${sk}-${l}.webp`}const k=sk+'|'+t;if(!artCache[k]){const f=A2[sk]&&A2[sk][t];if(!f)return null;artCache[k]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(f())}return artCache[k]}
 
 /* ================= SKINS (arte própria) ================= */
 const pata=(x,y,s,r,c,op=1)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})" fill="${c}" opacity="${op}"><ellipse cx="0" cy="6" rx="9" ry="7.5"/><circle cx="-9.5" cy="-4.5" r="3.6"/><circle cx="-3.6" cy="-10" r="3.9"/><circle cx="3.6" cy="-10" r="3.9"/><circle cx="9.5" cy="-4.5" r="3.6"/></g>`;
@@ -1798,8 +1798,7 @@ function renderFerr(){if(!$('ferr').classList.contains('ab'))return;$('fAbas').q
     $('dRs').onclick=()=>$('dRsF').click();$('dRsF').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restaura(r.result);r.readAsText(f)};$('dRsB').onclick=()=>restaura($('dRsT').value)}
   else if(aba==='conq'){const c=ls.get('conq',{}),n=CONQ.filter(q=>c[q[0]]).length;C.innerHTML=`<p>${n} de ${CONQ.length} desbloqueadas.</p><div class="cards">`+CONQ.map(([id,nm,ds])=>`<div class="card cq ${c[id]?'got':''}"><b>${nm}</b><small>${ds}</small><div class="ult">${c[id]?'Desbloqueada em '+dt2(c[id]):'Bloqueada'}</div></div>`).join('')+'</div>'}}
 
-/* ================= offline (só quando hospedado) ================= */
-try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+/* offline: quem cuida é o sw.js da versão nova */
 
 /* ================= PERFIS DE CARRO ================= */
 function perfis(){try{return JSON.parse(localStorage.getItem('azp_perfis')||'["BMW E46"]')}catch(e){return ['BMW E46']}}
