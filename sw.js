@@ -1,9 +1,9 @@
 /* Funciona sem internet. Os arquivos do app vêm do aparelho na hora; a versão nova baixa por trás e entra quando a pessoa aceita. */
-const VERSAO = '902ccaf8',
+const VERSAO = 'ec961202',
   APP = 'azure-app-' + VERSAO,
   ARTE = 'azure-arte-1',
   MAPA = 'azure-mapa-2';
-const BASE = ["./index.html","./app.js?v=902ccaf8","./app.css?v=902ccaf8","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./fontes/b612-latin-400-normal.woff2","./fontes/b612-latin-700-normal.woff2"];
+const BASE = ["./index.html","./app.js?v=ec961202","./app.css?v=ec961202","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./fontes/b612-latin-400-normal.woff2","./fontes/b612-latin-700-normal.woff2"];
 self.addEventListener('install', e =>
   e.waitUntil(caches.open(APP).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' }))))),
 );
