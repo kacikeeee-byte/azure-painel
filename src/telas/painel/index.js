@@ -321,7 +321,7 @@ function cartaz() {
     e.dataset.h = h;
     e.innerHTML = h;
     e.hidden = !h;
-    $('.painel').classList.toggle('aviso', !!h);
+    $('.painel').classList.toggle('aviso', !!h && !h.includes('cz fina'));
     requestAnimationFrame(() => mede(true));
     if (con.fonte === 'replay' && $('#rpPos'))
       $('#rpPos').oninput = x => {
