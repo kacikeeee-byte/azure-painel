@@ -2,7 +2,7 @@
 import { limita, fx, esc, milhar } from '../../nucleo/util.js';
 import { le, nivel } from '../../nucleo/estado.js';
 import { CANAIS, FAIXA_RELOGIO } from '../../carro/canais.js';
-import { EH_E46 } from '../../nucleo/armazem.js';
+import { DE_FABRICA } from '../../nucleo/armazem.js';
 import { vermelho, giroTroca, marcha, tabela } from '../../carro/motor.js';
 import * as viagem from '../../carro/viagem.js';
 import { tanque } from '../../carro/consumo.js';
@@ -285,7 +285,7 @@ export class Pequeno {
     const c = (this.c = CANAIS[canal]),
       img = imagemMini(t, lugar),
       fd = escuro ? fundo(t) : null,
-      fn = EH_E46 && FAIXA_RELOGIO[canal];
+      fn = DE_FABRICA && FAIXA_RELOGIO[canal];
     this.A0 = 145;
     this.SW = 250;
     this.mola = new Mola(0, 7);

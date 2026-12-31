@@ -1,7 +1,7 @@
 /* Azure Guardian: compara o carro com ele mesmo. Cada viagem deixa um número por assunto; aqui eles viram costume e
    tendência. Diz o que mudou e o que costuma causar isso. Nunca diz o que está quebrado: isso é da oficina. */
 import { ouve } from '../nucleo/eventos.js';
-import { aj, ler, guardar, EH_E46 } from '../nucleo/armazem.js';
+import { aj, ler, guardar, EH_E46, F30 } from '../nucleo/armazem.js';
 import { le, nivel, ligado, existe, ehDemo, con } from '../nucleo/estado.js';
 import { fx, mediana } from '../nucleo/util.js';
 import { avisa, avisos, notaBat } from './vigias.js';
@@ -47,7 +47,7 @@ export const METRICAS = {
     i: 'termometro',
     min: 4,
     ruim: 1,
-    faixa: EH_E46 ? [85, 108] : null,
+    faixa: EH_E46 ? [85, 108] : F30 ? [80, 112] : null,
     tira: viagens(v => v.wq),
     como: 'Média da água com o motor já quente e o carro andando.',
     sobe: 'Pode ser nível baixo, radiador sujo, ventoinha ou termostato. Dias quentes, serra e ar-condicionado também sobem a água.',
@@ -73,7 +73,8 @@ export const METRICAS = {
     i: 'bateria',
     min: 0.3,
     ruim: 0,
-    faixa: [13.4, 14.8],
+    /* com o alternador controlado a média depende do trajeto */
+    ...(F30 ? { solta: 1, faixa: [12.2, 15.6] } : { faixa: [13.4, 14.8] }),
     tira: viagens(v => v.bt),
     como: 'Média da tensão acima de 900 rpm.',
     sobe: 'Pode ser o regulador do alternador. Dias frios também sobem um pouco a tensão.',
@@ -200,6 +201,27 @@ export const METRICAS = {
   },
 };
 
+if (F30) {
+  /* um banco só, e sonda de banda larga: as contas de troca entre rico e pobre não valem */
+  for (const k of ['lt2', 'so1', 'so2', 'ca1', 'ca2']) delete METRICAS[k];
+  Object.assign(METRICAS.lt1, { n: 'Mistura', como: 'Correção longa de combustível, andando com carga média.' });
+  const troca = ' Trocar entre gasolina e etanol também muda este número.';
+  METRICAS.lt1.sobe = 'O motor está ficando mais pobre. Pode ser entrada de ar, medidor de ar ou pressão de combustível.' + troca;
+  METRICAS.lt1.desce = 'O motor está ficando mais rico. Pode ser bico pingando, respiro do motor ou medidor de ar.' + troca;
+  METRICAS.pb = {
+    n: 'Pico do turbo',
+    u: 'bar',
+    d: 2,
+    i: 'ar',
+    min: 0.12,
+    ruim: 0,
+    tira: viagens(v => v.pb),
+    como: 'Maior pressão da viagem com o pé no fundo, acima de 2.000 rpm. Só conta viagem em que você pisou.',
+    sobe: 'Pode ser wastegate presa, mapa diferente ou só dias mais frios.',
+    desce: 'Pode ser mangueira com vazamento, válvula de alívio ou wastegate. Dias quentes, subir a serra e pisar por menos tempo também baixam.',
+  };
+}
+
 /** Últimos valores de uma medida, do mais antigo para o mais novo: [[data, valor], …]. */
 export const serie = (k, D = dados) =>
   METRICAS[k]
@@ -301,6 +323,19 @@ export const titulo = x => (x.fora ? `${x.n}: fora do costume` : `${x.n}: ${x.di
 /* ---------- quadro de luzes ---------- */
 const NOME = { ok: 'normal', av: 'atenção', al: 'perigo', '': 'sem leitura' };
 const pior = L => (L.length ? Math.max(...L) : null);
+function luzesTurbo(luz, on, ao) {
+  const p = serie('pb').pop();
+  luz(
+    'turbo',
+    'Turbo',
+    'carga',
+    p ? 'ok' : '',
+    p ? `${fx(p[1], 2)} bar` : '—',
+    p ? 'pico recente' : 'sem medição',
+    'diagnostico/tendencia/pb',
+  );
+  luz('adm', 'Admissão', 'ar', on && le('adm') != null ? nivel('adm') || 'ok' : '', ao('adm', 0, '°C'), '', 'diagnostico/leituras');
+}
 /** Uma luz por assunto: { k, n, i, st, v, tx, ir }. Sem dado nenhum a luz fica apagada e diz por quê. */
 export function quadro() {
   const Q = [],
@@ -352,11 +387,12 @@ export function quadro() {
     osc == null ? 'sem medição' : osc <= 25 ? 'estável' : 'irregular',
     'diagnostico/tendencia/ld',
   );
-  const vc = dados('vigiaCat')[0],
+  if (F30) luzesTurbo(luz, on, ao);
+  const vc = F30 ? null : dados('vigiaCat')[0],
     tp = vc ? vc.b.map(b => b.tp).filter(x => x != null) : [],
     ix = vc ? pior(vc.b.map(b => b.idx).filter(x => x != null)) : null,
     tm = tp.length ? Math.min(...tp) : null;
-  luz(
+  if (!F30) luz(
     'sondas',
     'Sondas',
     'ar',
@@ -365,7 +401,7 @@ export function quadro() {
     tm == null ? 'sem medição' : tm >= 5 ? 'rápidas' : 'lentas',
     'diagnostico/tendencia/so1',
   );
-  luz(
+  if (!F30) luz(
     'cat',
     'Catalisador',
     'motor',
@@ -481,7 +517,7 @@ ouve('segundo', () => {
   base = base || {
     a: costume(serie('wq'), METRICAS.wq.min),
     b: costume(serie('bt'), METRICAS.bt.min),
-    /* até onde a água costuma ir numa viagem comum: com pouca carga a MS42 deixa o motor mais quente de propósito */
+    /* até onde a água costuma ir numa viagem comum: com pouca carga a central deixa o motor mais quente de propósito */
     topo: mediana(
       doCarro('viagens')
         .slice(0, JANELA)
@@ -505,7 +541,7 @@ ouve('segundo', () => {
         { denovo: 120, curto: `O costume é perto de ${Math.round(A.m)} °C. Acompanhe.`, i: 'termometro' },
       );
   }
-  if (B && b != null) {
+  if (B && b != null && !F30) {
     const piso = B.m - Math.max(0.5, 4 * B.s);
     /* abaixo de 13 V quem avisa é o vigia do alternador */
     conta.b = (le('r') || 0) > 1500 && b < piso && b >= 13 ? conta.b + 1 : 0;

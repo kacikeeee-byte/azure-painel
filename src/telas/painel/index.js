@@ -2,7 +2,7 @@
    Um laço só, que dorme quando nada se mexe. */
 import { $, limita, fx, milhar, hora, esc, deNoite } from '../../nucleo/util.js';
 import { ouve, emite } from '../../nucleo/eventos.js';
-import { aj, salvaAj, EH_E46, PERFIL } from '../../nucleo/armazem.js';
+import { aj, salvaAj, EH_E46, PERFIL, F30 } from '../../nucleo/armazem.js';
 import { con, ehDemo } from '../../nucleo/estado.js';
 import {
   rodizio,
@@ -14,6 +14,7 @@ import {
   textoRegistro,
   gravacaoAtual,
   ligaReplay,
+  elmAtual,
 } from '../../carro/conexao.js';
 import { LINK_BLUEFY, EH_IOS } from '../../carro/vgate.js';
 import { temCabo } from '../../carro/ds2.js';
@@ -119,6 +120,8 @@ function varredura() {
   agenda();
 }
 ouve('entrou', calado => {
+  /* só agora se sabe o que a central informa */
+  if (F30 && montado) monta();
   if (!calado || ehDemo()) varredura();
 });
 
@@ -147,7 +150,14 @@ function cala() {
   if (!c) p.classList.remove('giro');
   Grande.calado = c && document.body.classList.contains('imerso');
 }
-const leituraDe = l => (aj.troca || {})[l] || l;
+/* na F30 o turbo e o óleo entram nos relógios pequenos; central que não informa o óleo mostra a carga no lugar */
+const semOleo = () => !!elmAtual() && elmAtual().sup.size > 0 && !elmAtual().sup.has('5C');
+const DA_F30 = { bat: 'oleo', carga: 'turbo', acel: 'bat', avanco: 'acel' };
+const padraoDe = l => {
+  const k = (F30 && DA_F30[l]) || l;
+  return F30 && k === 'oleo' && semOleo() ? 'carga' : k;
+};
+const leituraDe = l => (aj.troca || {})[l] || padraoDe(l);
 function clima() {
   const t = modo === 'night' ? temaNoite() : tema(),
     claro = !escuroAgora() && !t.arte && t.id !== 'noturno' && !t.sofundo && !fundo(t);

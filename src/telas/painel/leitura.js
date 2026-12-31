@@ -57,5 +57,5 @@ export function leitura(k) {
   return { c: c.c, t: fx(x, c.d), u: c.u, x, nv: nivel(k, x) };
 }
 /** Leituras do carro de que cada conta depende, para pedir essas com mais frequência. */
-const BASE = Object.fromEntries(['med', 'cons', 'lh', 'pot', 'media', 'aut', 'gasto'].map(k => [k, ['maf']]));
+const BASE = Object.fromEntries(['med', 'cons', 'lh', 'pot', 'media', 'aut', 'gasto'].map(k => [k, ['maf', 'vaz', 'abs', ...(k === 'pot' ? ['torq'] : [])]]));
 export const comBase = L => new Set(L.flatMap(k => [k, ...(BASE[k] || [])]));

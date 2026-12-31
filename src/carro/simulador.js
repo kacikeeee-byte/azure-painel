@@ -1,6 +1,7 @@
 /* Carro de mentira para a demonstração. Responde como o Vgate responderia, então todas as telas e testes
    rodam pelo mesmo caminho do carro de verdade. */
 import { limita } from '../nucleo/util.js';
+import { F30, MODELO } from '../nucleo/modelo.js';
 
 const hx = (x, n) =>
   Math.max(0, Math.round(x))
@@ -8,7 +9,9 @@ const hx = (x, n) =>
     .toUpperCase()
     .padStart(n * 2, '0')
     .replace(/(..)(?=.)/g, '$1 ');
-export const SIM_K = [9.1, 15.2, 23.1, 31.4, 38.4]; // km/h a cada 1000 rpm, câmbio manual
+/* km/h a cada 1000 rpm: câmbio manual na E46, o automático de 8 na F30 */
+export const SIM_K = F30 ? MODELO.caixas.autoZF8.map(r => MODELO.base / r) : [9.1, 15.2, 23.1, 31.4, 38.4];
+const ARRANCA = F30 ? [0, 5.4, 4.6, 3.6, 2.9, 2.2, 1.6, 1.1, 0.7] : [0, 4.6, 3.4, 2.4, 1.7, 1.1];
 
 class CarroSim {
   constructor() {
@@ -26,7 +29,10 @@ class CarroSim {
       ordem: null,
       partida: 0,
       giraChave: 0,
-      codigos: ['P0174'],
+      codigos: F30 ? ['P0299'] : ['P0174'],
+      oleo: 62,
+      tb: -0.08,
+      quente: 0,
       pos: 0,
     });
     this.liga(true);
@@ -51,6 +57,28 @@ class CarroSim {
     else if (o && o.motor && !this.motor) this.liga();
   }
   passo() {
+    const t0 = this.t;
+    this.anda();
+    if (F30) this.turbo(limita((this.t - t0) / 1000, 0, 0.5));
+  }
+  /** Turbo com atraso para encher, óleo que esquenta depois da água e alternador que descansa quando se acelera. */
+  turbo(dt) {
+    const p = this.motor ? this.pedal : 0,
+      alvo =
+        p > 25 && this.r > 1100
+          ? limita((p - 25) / 60, 0, 1) * 0.82 * limita((this.r - 1100) / 800, 0, 1) * (this.r > 4800 ? 1 - (this.r - 4800) / 9000 : 1)
+          : this.motor
+            ? -0.09
+            : 0;
+    this.tb += (alvo - this.tb) * Math.min(1, dt * (alvo > this.tb ? 2.6 : 7));
+    this.oleo += ((this.agua > 85 ? 104 : 78) - this.oleo) * dt * 0.012;
+    this.quente += (Math.max(0, this.tb) * 22 - this.quente) * dt * 0.25;
+    if (this.motor && this.r > 400) {
+      this.bat += ((p > 50 ? 12.7 : p < 3 && this.v > 15 ? 14.9 : 13.6) - this.bat) * dt * 1.6;
+      this.maf = Math.max(2.6, (this.r / 1000) * (2.7 + Math.max(0, this.tb) * 14 + p * 0.1));
+    }
+  }
+  anda() {
     const agora = performance.now(),
       dt = limita((agora - this.t) / 1000, 0, 0.5);
     this.t = agora;
@@ -84,10 +112,10 @@ class CarroSim {
     if (o && o.puxa != null) {
       /* teste do VANOS: rotação baixa em 2ª e, quando pede, pé no fundo */
       const fundo = o.puxa && this.pedal > 60;
-      this.m = 2;
+      this.m = F30 ? 3 : 2;
       this.pedal += ((o.puxa ? 96 : 16) - this.pedal) * dt * 8;
       this.r = fundo ? Math.min(5200, this.r + 560 * dt) : this.r + (1550 - this.r) * Math.min(1, dt * 3);
-      this.v = (this.r / 1000) * SIM_K[1];
+      this.v = (this.r / 1000) * SIM_K[this.m - 1];
       this.carga = fundo ? 94 : 28;
       this.maf = (this.r / 1000) * (fundo ? 22.4 * (1 - 0.11 * Math.max(0, (3200 - this.r) / 1700)) : 7);
       return;
@@ -109,7 +137,7 @@ class CarroSim {
       if (!this.m) this.m = 1;
       const ac =
         this.v < alvo
-          ? (this.pedal / 100) * [0, 4.6, 3.4, 2.4, 1.7, 1.1][this.m] - 0.12 - this.v * 0.0025
+          ? (this.pedal / 100) * ARRANCA[this.m] - 0.12 - this.v * 0.0025
           : this.v > alvo + 2
             ? alvo === 0
               ? -3.1
@@ -117,7 +145,7 @@ class CarroSim {
             : 0;
       this.v = Math.max(0, this.v + ac * 3.6 * dt);
       const rr = (this.v / SIM_K[this.m - 1]) * 1000;
-      if (rr > (forte ? 6150 : 2900) && this.m < 5 && ac > 0) {
+      if (rr > (forte ? 6150 : F30 ? 2250 : 2900) && this.m < SIM_K.length && ac > 0) {
         this.m++;
         this.troca = agora;
       } else if (rr < 1150 && this.m > 1) this.m--;
@@ -134,7 +162,7 @@ class CarroSim {
 /* Histórico inventado para o Azure Guardian ter o que mostrar na demonstração. Combina com o código P0174 do carro de
    mentira: o banco 2 vem ficando pobre. Sempre igual, para a tela não mudar sozinha. */
 const onda = (i, a, b) => Math.sin(i * a + b) * 0.6 + Math.sin(i * a * 2.3 + b * 3) * 0.4;
-export const HISTORICO_SIM = (() => {
+const HIST_E46 = () => {
   const t = Date.now(),
     dia = 864e5,
     N = 16;
@@ -166,7 +194,26 @@ export const HISTORICO_SIM = (() => {
     })),
     ultDtc: { d: t, c: ['P0174'], pend: [], mil: true },
   };
-})();
+};
+/* na F30 de mentira o turbo vem perdendo pressão aos poucos, o que combina com o código P0299 dela */
+const HIST_F30 = () => {
+  const h = HIST_E46();
+  h.viagens = h.viagens.map(({ lt2: _, ...v }, j) => {
+    const i = 15 - j;
+    return {
+      ...v,
+      wq: +(103 + 1.6 * onda(i, 1.3, 2)).toFixed(1),
+      bt: +(13.6 + 0.2 * onda(i, 1.9, 0.7)).toFixed(2),
+      lt1: +(2.4 + 0.7 * onda(i, 1.6, 1.4)).toFixed(1),
+      kml: +(10.2 + 0.8 * onda(i, 1.1, 0.3)).toFixed(1),
+      pb: +(0.86 - i * 0.012 + 0.025 * onda(i, 2.2, 0.9)).toFixed(2),
+    };
+  });
+  h.vigiaCat = [];
+  h.ultDtc = { d: Date.now(), c: ['P0299'], pend: [], mil: true };
+  return h;
+};
+export const HISTORICO_SIM = F30 ? HIST_F30() : HIST_E46();
 
 /** Porta com a mesma cara da porta Bluetooth. */
 export class PortaSim {
@@ -194,7 +241,13 @@ export class PortaSim {
     const s = this.carro;
     s.passo();
     if (c === 'ATRV') return s.bat.toFixed(1) + 'V';
+    if (F30 && c === 'ATDPN') return '6';
+    if (F30 && c.startsWith('ATSH')) {
+      this.para = c.slice(4);
+      return 'OK';
+    }
     if (c.startsWith('AT')) return c === 'ATZ' || c === 'ATI' ? 'ELM327 v2.2' : 'OK';
+    if (F30) return this.can(c);
     const p = c.slice(2, 4),
       q = performance.now() / 1000,
       lp = Math.sin(q * 2 * Math.PI * 1.1),
@@ -243,5 +296,91 @@ export class PortaSim {
       return f ? '42 ' + p + ' ' + f : 'NO DATA';
     }
     return 'NO DATA';
+  }
+  /** Rede CAN como na F30: até seis itens por pedido, resposta longa em pedaços e a quantidade antes dos códigos. */
+  can(c) {
+    const s = this.carro,
+      q = performance.now() / 1000,
+      lento = Math.sin(q / 9),
+      b1 = x => [limita(Math.round(x), 0, 255)],
+      b2 = x => {
+        const n = limita(Math.round(x), 0, 65535);
+        return [n >> 8, n & 255];
+      },
+      nm = this.motorLigado() ? limita(35 + s.pedal * 0.8 + Math.max(0, s.tb) * 210, 0, 270) : 0,
+      I = {
+        '01': () => [(s.codigos.length ? 0x80 : 0) + s.codigos.length, 0x07, 0x65, 0x04],
+        '04': () => b1(s.carga * 2.55),
+        '05': () => b1(s.agua + 8 + 40),
+        '06': () => b1(128 + Math.sin(q * 2.1) * 3),
+        '07': () => b1(131),
+        '0B': () => b1(92 + s.tb * 100),
+        '0C': () => b2(s.r * 4),
+        '0D': () => b1(s.v),
+        '0E': () => b1(((s.pedal > 60 ? 9 + s.r / 900 : s.r > 1200 ? 26 : 6) + Math.sin(q) * 1.5 + 64) * 2),
+        '0F': () => b1(37 + s.quente + lento * 2 + 40),
+        10: () => b2(s.maf * 100),
+        11: () => b1(210),
+        23: () => b2((60 + s.pedal * 1.3 + Math.sin(q * 3) * 2) * 10),
+        '2F': () => b1(0.64 * 255),
+        33: () => b1(92),
+        34: () => [...b2((s.pedal > 80 ? 0.88 : 1 + Math.sin(q * 4) * 0.01) * 32768), 0x80, 0],
+        46: () => b1(29 + 40),
+        49: () => b1((15 + s.pedal * 0.8) * 2.55),
+        '5A': () => b1(s.pedal * 2.55),
+        '5C': () => b1(s.oleo + 40),
+        '5E': () => b2(s.maf * 0.000106 * 3600 * 20),
+        62: () => b1((nm / 270) * 100 + 125),
+        63: () => b2(270),
+      },
+      mapa = base => {
+        const o = [0, 0, 0, 0];
+        for (const p of [...Object.keys(I).map(x => parseInt(x, 16)), 0x20, 0x40, 0x60]) {
+          const n = p - base - 1;
+          if (n >= 0 && n < 32) o[n >> 3] |= 0x80 >> (n & 7);
+        }
+        return o;
+      },
+      diz = B => {
+        const h = B.map(x => x.toString(16).toUpperCase().padStart(2, '0'));
+        if (B.length <= 7) return h.join('');
+        const L = [B.length.toString(16).toUpperCase().padStart(3, '0'), '0:' + h.slice(0, 6).join('')];
+        for (let i = 6, n = 1; i < h.length; i += 7, n++)
+          L.push((n % 16).toString(16).toUpperCase() + ':' + [...h.slice(i, i + 7), ...Array(7).fill('AA')].slice(0, 7).join(''));
+        return L.join('\r');
+      },
+      cods = L => [L.length, ...L.flatMap(x => [parseInt(x.slice(1, 3), 16), parseInt(x.slice(3), 16)])];
+    if (this.para === '7E1') return c === '03' ? diz([0x43, 0]) : c === '04' ? '44' : 'NO DATA';
+    if (c === '03') return diz([0x43, ...cods(s.codigos)]);
+    if (c === '07') return diz([0x47, 0]);
+    if (c === '04') {
+      s.codigos = [];
+      return '44';
+    }
+    if (c.startsWith('01')) {
+      const B = [0x41];
+      for (const p of c.slice(2).match(/../g) || [])
+        if (['00', '20', '40', '60'].includes(p)) B.push(parseInt(p, 16), ...mapa(parseInt(p, 16)));
+        else if (I[p]) B.push(parseInt(p, 16), ...I[p]());
+      return B.length > 1 ? diz(B) : 'NO DATA';
+    }
+    if (c.startsWith('02')) {
+      const f = {
+        '02': s.codigos.length ? [2, 0x99] : [0, 0],
+        '0C': [0x2e, 0xe0],
+        '0D': [92],
+        '05': [143],
+        '04': [235],
+        '0B': [131],
+        11: [214],
+        '06': [130],
+        '07': [131],
+      }[c.slice(2, 4)];
+      return f ? diz([0x42, parseInt(c.slice(2, 4), 16), 0, ...f]) : 'NO DATA';
+    }
+    return 'NO DATA';
+  }
+  motorLigado() {
+    return this.carro.motor && this.carro.r > 400;
   }
 }

@@ -1,19 +1,21 @@
 /* Contas sobre o motor: marcha, corte, ponto de troca, consumo e potência. */
 import { ouve, emite } from '../nucleo/eventos.js';
-import { aj, ler, guardar, salvaDepois, EH_E46 } from '../nucleo/armazem.js';
+import { aj, ler, guardar, salvaDepois, EH_E46, F30, DE_FABRICA, MODELO } from '../nucleo/armazem.js';
 import { le, poe, ligado, ehDemo, con, existe } from '../nucleo/estado.js';
 import { SIM_K } from './simulador.js';
+import { elmAtual } from './conexao.js';
 
 /* ---------- marcha ---------- */
 /* Relações da E46 323i (dados de imprensa da BMW). A escala muda com diferencial e pneu, então o app procura a que encaixa. */
-const CAIXAS = {
+const CAIXAS = MODELO.caixas || {
   manual: [4.23, 2.52, 1.66, 1.22, 1.0],
   autoGM: [3.42, 2.22, 1.6, 1.0, 0.75],
   autoZF: [3.67, 2.0, 1.41, 1.0, 0.74],
 };
 /* km/h a cada 1000 rpm numa relação 1:1, com diferencial 3,07 e pneu 205/55 R16 */
-const BASE = 38.4;
-export const NOME_CAIXA = {
+const BASE = MODELO.base || 38.4,
+  [E0, E1] = MODELO.escala || [30, 46];
+export const NOME_CAIXA = MODELO.nomes || {
   auto: 'Descobrir sozinho',
   automatico: 'Automático de 5',
   manual: 'Manual de 5',
@@ -23,8 +25,8 @@ export const NOME_CAIXA = {
 /* A 323i automática saiu com o câmbio da GM até 03/2000 e com o da ZF depois. As relações são parecidas o bastante
    para mostrar a marcha certa com qualquer um; rodando, o app descobre qual é. */
 const PROCURA = { auto: null, automatico: ['autoGM', 'autoZF'] };
-const DE_FABRICA = { automatico: 'autoZF' };
-export const ehAutomatico = () => /^auto(matico|GM|ZF)$/.test(aj.cambio) || /^auto/.test(tabela().caixa || '');
+const CAIXA_PADRAO = { automatico: 'autoZF' };
+export const ehAutomatico = () => /^auto./.test(aj.cambio) || /^auto/.test(tabela().caixa || '');
 
 let amostras = ler('kAmost', []) || [],
   buf = [],
@@ -46,7 +48,7 @@ export function encaixa(gs, so) {
   let m = null;
   for (const nome of so ? [].concat(so) : Object.keys(CAIXAS)) {
     const T = CAIXAS[nome].map(r => 1 / r);
-    for (let e = 30; e <= 46; e += 0.2) {
+    for (let e = E0; e <= E1; e += 0.2) {
       let er = 0;
       const vistas = new Set();
       let ok = true;
@@ -85,7 +87,7 @@ function monta() {
   }
   const gs = grupos(amostras);
   if (gs.length >= 2) {
-    const m = EH_E46 ? encaixa(gs, aj.cambio in PROCURA ? PROCURA[aj.cambio] : aj.cambio) : null;
+    const m = DE_FABRICA ? encaixa(gs, aj.cambio in PROCURA ? PROCURA[aj.cambio] : aj.cambio) : null;
     if (m) {
       tabelaK = { t: m.t, origem: 'aprendida', caixa: m.nome, vistas: gs.length };
       return;
@@ -95,8 +97,8 @@ function monta() {
       return;
     }
   }
-  if (EH_E46 && aj.cambio !== 'auto') {
-    const c = DE_FABRICA[aj.cambio] || aj.cambio;
+  if (DE_FABRICA && aj.cambio !== 'auto') {
+    const c = CAIXA_PADRAO[aj.cambio] || aj.cambio;
     tabelaK = { t: CAIXAS[c].map(r => BASE / r), origem: 'catalogo', caixa: c };
     return;
   }
@@ -168,14 +170,28 @@ ouve('conexao', () => {
 });
 
 /* ---------- giro ---------- */
-const CORTE = 6500;
+const CORTE = MODELO.vermelho;
 /** Início da faixa vermelha. Com o motor frio ela desce, como no painel do M3. */
 export function vermelho() {
+  if (F30) {
+    /* turbo quente com óleo frio é o que mais gasta: quem manda é o óleo. Sem ele, a água, que esquenta antes */
+    const o = le('oleo'),
+      x = o ?? (le('agua') == null ? null : le('agua') - 15);
+    return x == null || x >= 75 ? CORTE : x <= 35 ? 4500 : Math.round((4500 + (2000 * (x - 35)) / 40) / 100) * 100;
+  }
   const a = le('agua');
   if (a == null || !EH_E46) return CORTE;
   return a <= 40 ? 4500 : a >= 80 ? CORTE : Math.round((4500 + (2000 * (a - 40)) / 40) / 100) * 100;
 }
 
+/** Potência de fábrica da F30: o torque é constante até `ate`, depois a potência é que fica constante até `fim`. */
+const fabricaF30 = () => {
+  const m = MODELO.motores[aj.motor] || MODELO.motores['320i'],
+    P = [[1000, (m.nm * 0.7 * 1000) / 7023.5]];
+  for (let r = 1250; r <= 7000; r += 250)
+    P.push([r, r <= m.ate ? (m.nm * r) / 7023.5 : r <= m.fim ? Math.min(m.cv, (m.nm * r) / 7023.5) : m.cv * (1 - (r - m.fim) / 5000)]);
+  return P;
+};
 const FABRICA = [
   [1000, 45],
   [1500, 65],
@@ -193,7 +209,7 @@ const FABRICA = [
 ];
 const curva = () => {
   const L = ler('dino', []);
-  return L[0] && L[0].c && L[0].c.length >= 6 ? L[0].c.map(p => [p.r, p.cv]) : FABRICA;
+  return L[0] && L[0].c && L[0].c.length >= 6 ? L[0].c.map(p => [p.r, p.cv]) : F30 ? fabricaF30() : FABRICA;
 };
 function cvEm(c, r) {
   if (r <= c[0][0]) return c[0][1];
@@ -214,7 +230,7 @@ function trocaPotencia(m) {
   if (cacheT[k]) return cacheT[k];
   const c = curva();
   let res = CORTE;
-  for (let r = 3500; r <= 6800; r += 50)
+  for (let r = 3500; r <= CORTE + 300; r += 50)
     if (cvEm(c, r * q) >= cvEm(c, r)) {
       res = r;
       break;
@@ -237,10 +253,11 @@ export function giroTroca() {
     if (typeof m === 'number' && tabela().t[m]) {
       if (modoTroca === 'auto') modoTroca = (ac != null ? ac >= 65 : (le('carga') || 0) >= 70) ? 'pot' : 'eco';
       if (modoTroca === 'eco') {
-        g = 2300 + (ac ?? 20) * 20;
+        /* o N20 já tem todo o torque em 1.250 rpm: trocar cedo não falta força */
+        g = F30 ? 1700 + (ac ?? 20) * 14 : 2300 + (ac ?? 20) * 20;
         const ag = le('agua');
         if (ag != null && ag < 70) g = Math.min(g, 2500);
-        g = Math.round(Math.max(2200, Math.min(3600, g)) / 50) * 50;
+        g = Math.round(Math.max(F30 ? 1700 : 2200, Math.min(F30 ? 2700 : 3600, g)) / 50) * 50;
       } else g = trocaPotencia(m);
     } else modoTroca = 'fixo';
   }
@@ -260,12 +277,14 @@ export function coletor(maf, rpm, ar = 30) {
 /* ---------- combustível ---------- */
 /* Etanol na gasolina: comum e aditivada 32% (resolução CNPE 9/2026, desde 01/08/2026); premium 25%. */
 export const COMBUSTIVEL = {
-  comum: { n: 'Comum ou aditivada', e: 0.32 },
+  comum: { n: F30 ? 'Gasolina comum' : 'Comum ou aditivada', e: 0.32 },
   premium: { n: 'Premium', e: 0.25 },
-  pura: { n: 'Sem etanol', e: 0 },
+  ...(F30 ? { meio: { n: 'Meio a meio', e: 0.66 }, etanol: { n: 'Etanol', e: 1 } } : { pura: { n: 'Sem etanol', e: 0 } }),
 };
 /** Litros por grama de ar, com mistura ideal. */
 export function litrosPorGrama(et) {
+  /* etanol de posto leva uns 5% de água: pesa mais e pede menos ar */
+  if (et >= 1) return 1 / (8.4 * 0.809 * 1000);
   const mE = et * 0.789,
     mG = (1 - et) * 0.74,
     dens = mE + mG,
@@ -280,7 +299,12 @@ export const poeAcerto = f => {
 };
 export const acertoAtual = () => acerto;
 const releComb = () => {
-  lpg = litrosPorGrama((COMBUSTIVEL[aj.comb] || COMBUSTIVEL.comum).e);
+  lpg = litrosPorGrama(partEtanol());
+};
+/** Parte de etanol, de 0 a 1: a que a central mede, se ela contar; senão, a escolhida nos ajustes. */
+export const partEtanol = () => {
+  const m = le('etanol');
+  return m != null ? Math.min(1, m / 100) : (COMBUSTIVEL[aj.comb] || COMBUSTIVEL.comum).e;
 };
 releComb();
 ouve('ajustes', releComb);
@@ -304,6 +328,9 @@ export function emCorte() {
 }
 /** Litros por segundo agora. */
 export function vazao() {
+  /* a central conta os litros: é a melhor fonte, já com etanol, mistura rica e corte */
+  const z = le('vaz');
+  if (z != null) return (le('r') || 0) < 300 ? 0 : (z / 3600) * acerto;
   const m = le('maf'),
     r = le('r');
   return m == null || r == null || r < 300 ? null : emCorte() ? 0 : m * lpg * acerto;
@@ -333,14 +360,39 @@ ouve('quarto', () => {
     lhS = lhS == null ? q * 3600 : lhS + (q * 3600 - lhS) * 0.25;
     poe('lh', lhS, 2500);
   }
-  if (m != null && r > 400) poe('pot', Math.min(220, m * 1.34), 3000);
+  if (F30) deTurbo(r);
+  const nm = le('torq') != null && le('tref') != null ? (le('torq') * le('tref')) / 100 : null;
+  con.torque = nm != null;
+  if (nm != null && r > 400) poe('pot', Math.max(0, Math.min(MODELO.tetoPot, (nm * r) / 7023.5)), 3000);
+  else if (m != null && r > 400) poe('pot', Math.min(MODELO.tetoPot, m * 1.34), 3000);
   if (con.coletor === 'real') {
     const p = le('map'),
-      amb = le('baro') ?? 100;
-    if (p != null && (existe('turbo') || p > amb + 15)) poe('turbo', (p - amb) / 100, 3000);
+      amb = le('baro') ?? ambiente.p ?? 100;
+    if (p != null && (F30 || existe('turbo') || p > amb + 15)) poe('turbo', (p - amb) / 100, 3000);
   } else if (EH_E46 && m != null && r > 400) poe('map', coletor(m, r, le('adm')), 3000);
 });
+/* Pressão de fora, quando a central não informa: com a ignição ligada e o motor parado, o coletor está nela. */
+export const ambiente = { p: ler('ambiente') };
+let paradoT = 0;
+function deTurbo(r) {
+  releComb();
+  const p = le('map'),
+    a = le('abs');
+  paradoT = r != null && r < 50 && le('v') === 0 ? paradoT + 1 : 0;
+  if (paradoT > 12 && p != null && le('baro') == null && p >= 65 && p <= 106 && !ehDemo() && p !== ambiente.p) {
+    ambiente.p = p;
+    guardar('ambiente', p);
+  }
+  /* sem medidor de ar na lista: a carga absoluta é, pela norma, o ar por admissão dividido pelo que cabe a 1,184 g/l */
+  con.arCalc = a != null && !temAr();
+  if (con.arCalc && r > 300) poe('maf', (a / 100) * 1.184 * MODELO.cilindrada * 1000 * (r / 120), 2500);
+}
+const temAr = () => {
+  const e = elmAtual();
+  return !!e && e.sup.has('10');
+};
 ouve('entrou', () => {
+  con.arCalc = false;
   pedalMin = ehDemo() ? null : ler('pedalMin');
   consS = lhS = null;
 });

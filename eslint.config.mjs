@@ -9,7 +9,7 @@ export default [
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
-      globals: { ...globals.browser, __VERSAO__: 'readonly', __MONTAGEM__: 'readonly', __TESTE__: 'readonly' },
+      globals: { ...globals.browser, __VERSAO__: 'readonly', __MONTAGEM__: 'readonly', __TESTE__: 'readonly', __CARRO__: 'readonly' },
     },
     rules: {
       'no-empty': ['error', { allowEmptyCatch: true }],

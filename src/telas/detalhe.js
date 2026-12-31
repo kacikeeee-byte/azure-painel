@@ -1,7 +1,7 @@
 /* Folha de um relógio: valor, faixa normal, os últimos 3 minutos e a troca de leitura. */
 import { $, fx, cronometro, quando } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
-import { aj, EH_E46 } from '../nucleo/armazem.js';
+import { aj, DE_FABRICA } from '../nucleo/armazem.js';
 import {
   le,
   min,
@@ -152,7 +152,7 @@ function mostra(novo, lugar, retrato) {
       : `<div class="heroi"><div class="gd"><span id="dtV">—</span><small id="dtU">${c.u}</small></div><p id="dtE"></p></div>
       <canvas class="gf" id="dtG" hidden></canvas><p class="mut" id="dtC" style="font-size:14px"></p>
       <div class="nums"><div><small>Menor</small><b id="dtMin">—</b></div><div><small>Maior</small><b id="dtMax">—</b></div></div>
-      ${EH_E46 && textoRef(novo) ? `<p>${textoRef(novo)}</p>` : ''}${deOnde}
+      ${DE_FABRICA && textoRef(novo) ? `<p>${textoRef(novo)}</p>` : ''}${deOnde}
       ${troca(lugar, novo)}
       ${
         retrato

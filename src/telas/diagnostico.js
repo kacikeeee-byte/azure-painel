@@ -13,7 +13,7 @@ import {
   copiaTexto,
 } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
-import { ler, gravacoes, EH_E46 } from '../nucleo/armazem.js';
+import { ler, gravacoes, EH_E46, DE_FABRICA, F30 } from '../nucleo/armazem.js';
 import { le, nivel, ligado, normalAgora, foraDoNormal, existe, situacao, con, ehDemo } from '../nucleo/estado.js';
 import { CANAIS, ORDEM, SITUACAO } from '../carro/canais.js';
 import { origem } from '../carro/origem.js';
@@ -102,7 +102,7 @@ tela('diagnostico', {
           v: s.nota == null ? 'sem nota' : `${s.nota} de 100`,
         }),
         linha({ i: 'gravar', t: 'Gravações', ir: 'diagnostico/gravacoes' }),
-        linha({ i: 'cabo', t: 'Cabo K+DCAN', ir: 'diagnostico/cabo', v: caboAtual() ? 'conectado' : '' }),
+        F30 ? '' : linha({ i: 'cabo', t: 'Cabo K+DCAN', ir: 'diagnostico/cabo', v: caboAtual() ? 'conectado' : '' }),
         linha({ i: 'envia', t: 'Relatório para o mecânico', ir: 'diagnostico/relatorio' }),
       ]),
     )}`;
@@ -169,7 +169,7 @@ function corpoCodigos() {
     );
   else if (R && R.c) {
     const um = (c, st, q) =>
-      `<div class="ln alto"><i class="pt ${st}"></i><span class="lt"><b><strong>${c}</strong> ${esc(descreve(c))}</b>${dica(c) && EH_E46 ? `<small>${esc(dica(c))}</small>` : ''}${q ? `<small>${q}</small>` : ''}</span></div>`;
+      `<div class="ln alto"><i class="pt ${st}"></i><span class="lt"><b><strong>${c}</strong> ${esc(descreve(c))}</b>${(R.cambio || []).includes(c) ? '<small>Gravado no câmbio.</small>' : ''}${dica(c) && DE_FABRICA ? `<small>${esc(dica(c))}</small>` : ''}${q ? `<small>${q}</small>` : ''}</span></div>`;
     h += secao(
       R.c.length ? (R.c.length > 1 ? R.c.length + ' códigos gravados' : 'Um código gravado') : 'Nenhum código gravado',
       (R.c.length ? lista(R.c.map(c => um(c, 'al'))) : '') +
@@ -429,7 +429,7 @@ tela('diagnostico/teste', {
     opT[k] = opT[k] || Object.fromEntries((t.op || []).map(o => [o[0], o[3]]));
     return `<p class="ds">${t.d}</p>${secao('Antes de começar', `<ul class="pts">${[...t.antes, ...(ehAutomatico() ? t.antesAuto || [] : [])].map(a => `<li>${a}</li>`).join('')}</ul>`)}${t.op ? secao('O que fazer', lista(t.op.map(([o, n, d]) => `<button class="ln" role="switch" aria-checked="${!!opT[k][o]}" data-ac="opTeste" data-d="${k}|${o}"><span class="lt"><b>${n}</b><small>${d}</small></span><i class="cv"></i></button>`))) : ''}
       <div class="bts" id="tB">${off ? '<p class="ds">Este teste é feito com o Vgate, não com o cabo.</p>' : on ? botao('Começar', 'comecaTeste', { tipo: 'pri', dado: k }) : pedeCarro()}</div>
-      ${u ? secao('Resultado, ' + quando(u.d), (u.c ? '<p class="mut">Ar por volta do motor, em % do que entra acima de 3.000 rpm</p><canvas class="gf" id="vaG"></canvas>' : '') + itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
+      ${u ? secao('Resultado, ' + quando(u.d), (u.c ? `<p class="mut">${k === 'tu' ? 'Pressão do turbo por rotação, em bar' : 'Ar por volta do motor, em % do que entra acima de 3.000 rpm'}</p><canvas class="gf" id="vaG"></canvas>` : '') + itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
   },
   depois: (e, k) => {
     const u = resT[k] || ultimoTeste(k),
@@ -438,10 +438,14 @@ tela('diagnostico/teste', {
       traca(g, {
         series: [{ p: u.c, pontos: 1 }],
         x: [u.c[0][0], u.c[u.c.length - 1][0]],
-        y: [Math.min(60, ...u.c.map(p => p[1])) - 4, 112],
-        limite: { v: 86, n: 'mínimo bom, 86%' },
+        ...(k === 'tu'
+          ? { y: [Math.min(0, ...u.c.map(p => p[1])), Math.max(...u.c.map(p => p[1])) * 1.15], ry: v => fx(v, 1) }
+          : {
+              y: [Math.min(60, ...u.c.map(p => p[1])) - 4, 112],
+              limite: { v: 86, n: 'mínimo bom, 86%' },
+              ry: v => fx(v),
+            }),
         rx: v => milhar(v),
-        ry: v => fx(v),
       });
     return ouve('conexao', () => {
       if (atual && atual.k === 'diagnostico/teste' && !document.querySelector('#cheia:not([hidden])')) {
@@ -560,9 +564,9 @@ tela('diagnostico/tanque', {
     const u = ler('ultTanque');
     let r = '';
     if (u && u.pct != null)
-      r = `<div class="heroi"><div class="gd">${fx(u.pct, 0)}<small>% no tanque</small></div><p>A central do motor informa o nível. Testado ${quando(u.d)}. Dá para colocar o tanque no painel.</p></div>`;
+      r = `<div class="heroi"><div class="gd">${fx(u.pct, 0)}<small>% no tanque</small></div><p>A central do motor informa o nível. Testado ${quando(u.d)}. ${F30 ? 'A autonomia já usa este número.' : 'Dá para colocar o tanque no painel.'}</p></div>`;
     else if (u)
-      r = `<div class="heroi"><h2>O Vgate não lê o tanque</h2><p>A central do motor não informa o nível${u.lista === false ? ' (nem aparece na lista do que ela informa)' : ''}. Na E46 quem mede o tanque é o painel de instrumentos, e ele só responde pelo cabo K+DCAN. Testado ${quando(u.d)}.</p><p class="ds">Resposta: ${esc(u.resp)}</p></div>`;
+      r = `<div class="heroi"><h2>O Vgate não lê o tanque</h2><p>A central do motor não informa o nível${u.lista === false ? ' (nem aparece na lista do que ela informa)' : ''}. ${F30 ? 'O painel do carro sabe, mas não conta por este caminho. Registre os abastecimentos e o app faz a conta.' : 'Na E46 quem mede o tanque é o painel de instrumentos, e ele só responde pelo cabo K+DCAN.'} Testado ${quando(u.d)}.</p><p class="ds">Resposta: ${esc(u.resp)}</p></div>`;
     return `<p class="ds">Pergunta à central do motor o nível de combustível pelo pedido padrão do OBD (012F). Faça com a ignição ligada e o Vgate conectado. Leva poucos segundos.</p>${r}<div class="bts">${lendoTq ? '<p class="ds">Perguntando.</p>' : elmAtual() ? botao(u ? 'Testar de novo' : 'Testar', 'testaTanque', { tipo: 'pri' }) : pedeCarro()}</div>${EH_E46 ? lista([linha({ t: 'Ler no painel do carro', d: 'O próprio painel mostra os litros, sem cabo.', ir: 'carro/tanque' })]) : ''}`;
   },
 });

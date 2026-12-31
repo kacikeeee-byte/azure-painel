@@ -1,9 +1,10 @@
 /* Temas do painel. `luz` acende os segmentos, `ag` é o ponteiro. Os ilustrados têm imagens em skins/.
    `mini`: tem desenho para cada relógio pequeno. `solta`: figura em fundo preto, que pode aparecer fora do relógio. */
+import { F30 } from '../nucleo/modelo.js';
 import { aj } from '../nucleo/armazem.js';
 export const TEMAS = {
   azure: { n: 'Azure', luz: '#3D9BFF', ag: '#FF6A1A', nu: '#F2F5F7', fundo: 'carbono' },
-  noturno: { n: 'E46 à noite', luz: '#FF7A1F', ag: '#FF4B1F', nu: '#FF9A45' },
+  noturno: { n: F30 ? 'BMW à noite' : 'E46 à noite', luz: '#FF7A1F', ag: '#FF4B1F', nu: '#FF9A45' },
   oni: { n: 'Samurai Oni', luz: '#FF2E3B', ag: '#FFD0D0', arte: 1, mini: 1, solta: 1, fundo: 'damasco' },
   koi: { n: 'Koi e onda', luz: '#FFC83D', ag: '#3DB6FF', arte: 1, mini: 1, solta: 1, fundo: 'laca' },
   lobo: { n: 'Lobo', luz: '#7CC4FF', ag: '#E6F1FF', arte: 1, mini: 1, solta: 1, fundo: 'forjado' },
@@ -59,7 +60,7 @@ export function tema(id = aj.tema) {
 }
 /** Cores do modo Night: âmbar é a cor da iluminação de fábrica da E46. */
 export const NOITE = {
-  ambar: { n: 'Âmbar da E46', luz: '#FF7A1F', ag: '#FF4B1F', nu: '#FF9A45' },
+  ambar: { n: F30 ? 'Âmbar da BMW' : 'Âmbar da E46', luz: '#FF7A1F', ag: '#FF4B1F', nu: '#FF9A45' },
   vermelha: { n: 'Vermelha', luz: '#E0301E', ag: '#FF5A3C', nu: '#FF8272' },
 };
 export function temaNoite() {

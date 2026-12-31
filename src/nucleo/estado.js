@@ -1,7 +1,7 @@
 /* Leituras ao vivo. Cada valor tem hora: o que envelhece deixa de valer, em vez de ficar parado na tela. */
 import { emite, ouve } from './eventos.js';
 import { CANAIS, faixaNormal } from '../carro/canais.js';
-import { aj, ler } from './armazem.js';
+import { aj, ler, MODELO } from './armazem.js';
 
 const val = {},
   hora = {},
@@ -101,7 +101,7 @@ export function nivel(k, x = le(k)) {
   if (x == null) return '';
   if (k === 'bat') {
     const gira = (le('r') || 0) > 900;
-    if (x > 15.2) return 'al';
+    if (x > MODELO.tensao.alta) return 'al';
     if (gira) return x < aj.bat - 0.6 ? 'al' : x < aj.bat ? 'av' : '';
     return x < 11.5 ? 'al' : x < 12 ? 'av' : '';
   }
@@ -124,8 +124,8 @@ export function foraDoNormal(k) {
 let n = 0,
   n0 = 0,
   t0 = 0;
-export const contaLeitura = () => {
-  n++;
+export const contaLeitura = (q = 1) => {
+  n += q;
 };
 export const totalLeituras = () => n;
 ouve('segundo', t => {

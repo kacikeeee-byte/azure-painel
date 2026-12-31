@@ -1,7 +1,7 @@
 /* Modo Custom: a pessoa monta. Cada peça tem leitura, tipo e tamanho; o app encaixa tudo do maior jeito possível,
    deitado ou em pé, então ninguém precisa arrastar nada ao milímetro. */
 import { esc } from '../../nucleo/util.js';
-import { aj } from '../../nucleo/armazem.js';
+import { aj, F30 } from '../../nucleo/armazem.js';
 import { hist } from '../../nucleo/estado.js';
 import { CANAIS } from '../../carro/canais.js';
 import { marcha } from '../../carro/motor.js';
@@ -63,7 +63,23 @@ export const MODELOS = {
     ],
   },
 };
-export const itensCustom = () => (aj.custom && aj.custom.length ? aj.custom : MODELOS.pista.itens);
+if (F30) {
+  MODELOS.motor.itens = MODELOS.motor.itens.filter(i => i.k !== 'ltft2');
+  MODELOS.turbo = {
+    n: 'Turbo',
+    itens: [
+      { k: 'turbo', t: 'relogio', s: 9 },
+      { k: 'r', t: 'relogio', s: 9 },
+      { k: 'v', t: 'numero', s: 4 },
+      { k: 'pot', t: 'barra', s: 2 },
+      { k: 'adm', t: 'barra', s: 2 },
+      { k: 'oleo', t: 'barra', s: 2 },
+      { k: 'agua', t: 'barra', s: 2 },
+    ],
+  };
+}
+export const itensCustom = () =>
+  aj.custom && aj.custom.length ? aj.custom : (F30 ? MODELOS.turbo : MODELOS.pista).itens;
 
 /** Encaixa as peças em ordem, cada uma no primeiro vão livre, e escolhe o número de colunas que deixa tudo maior. */
 export function encaixa(L, w, h, vao = 8) {

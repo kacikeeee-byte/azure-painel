@@ -1,5 +1,5 @@
 /* Tudo que o carro informa: nome, unidade, escala, faixa normal do M52TU e limites de aviso. */
-import { aj, EH_E46 } from '../nucleo/armazem.js';
+import { aj, DE_FABRICA, F30, MODELO } from '../nucleo/armazem.js';
 
 export const CANAIS = {
   r: { n: 'Rotação', c: 'Rotação', u: 'rpm', min: 0, max: 7000, d: 0, i: 'giro' },
@@ -20,14 +20,14 @@ export const CANAIS = {
   carga: { n: 'Carga do motor', c: 'Carga', u: '%', min: 0, max: 100, d: 0, i: 'carga' },
   acel: { n: 'Acelerador', c: 'Pedal', u: '%', min: 0, max: 100, d: 0, i: 'pedal' },
   avanco: { n: 'Avanço da ignição', c: 'Avanço', u: '°', min: -10, max: 50, d: 1, i: 'faisca' },
-  maf: { n: 'Fluxo de ar', c: 'Fluxo de ar', u: 'g/s', min: 0, max: 200, d: 1, i: 'ar' },
+  maf: { n: 'Fluxo de ar', c: 'Fluxo de ar', u: 'g/s', min: 0, max: MODELO.tetoMaf, d: 1, i: 'ar' },
   med: { n: 'Consumo médio', c: 'Média', u: 'km/l', min: 0, max: 20, d: 1, i: 'bomba' },
   cons: { n: 'Consumo imediato', c: 'Imediato', u: 'km/l', min: 0, max: 30, d: 1, i: 'bomba' },
   lh: { n: 'Consumo por hora', c: 'Por hora', u: 'l/h', min: 0, max: 40, d: 1, i: 'bomba' },
   map: { n: 'Pressão do coletor', c: 'Coletor', u: 'kPa', min: 0, max: 110, d: 0, i: 'ar' },
   /* só aparece em carro que informa a pressão do coletor e passa da pressão do ambiente */
   turbo: { n: 'Pressão do turbo', c: 'Turbo', u: 'bar', min: -1, max: 2, d: 2, i: 'ar', raro: 1 },
-  pot: { n: 'Potência estimada', c: 'Potência', u: 'cv', min: 0, max: 220, d: 0, i: 'carga' },
+  pot: { n: 'Potência estimada', c: 'Potência', u: 'cv', min: 0, max: MODELO.tetoPot, d: 0, i: 'carga' },
   stft1: {
     n: 'Correção curta, banco 1',
     c: 'Curta B1',
@@ -98,8 +98,8 @@ export const CANAIS = {
     d: 0,
     i: 'oleo',
     cabo: 1,
-    av: () => 125,
-    al: () => 135,
+    av: () => MODELO.oleo.av,
+    al: () => MODELO.oleo.al,
   },
   agR: { n: 'Água na saída do radiador', c: 'Radiador', u: '°C', min: 0, max: 120, d: 0, i: 'termometro', cabo: 1 },
   isa: { n: 'Atuador de lenta', c: 'Atuador', u: '%', min: 0, max: 100, d: 0, i: 'giro', cabo: 1 },
@@ -117,10 +117,29 @@ export const CANAIS = {
     al: () => 25,
   },
 };
+/* O N20 tem um banco só, tem turbo e a F30 informa em CAN o que a E46 só conta pelo cabo. `raro`: só aparece depois de chegar. */
+if (F30) {
+  for (const k of ['stft2', 'ltft2', 'inj', 'dc', 'agR', 'isa', 'lli']) delete CANAIS[k];
+  Object.assign(CANAIS.stft1, { n: 'Correção curta', c: 'Curta' });
+  Object.assign(CANAIS.ltft1, { n: 'Correção longa', c: 'Longa' });
+  Object.assign(CANAIS.turbo, { min: -0.5, max: 1.5, d: 1, raro: 0, i: 'carga' });
+  Object.assign(CANAIS.adm, { max: 100, av: () => 65, al: () => 80 });
+  Object.assign(CANAIS.map, { max: 255 });
+  Object.assign(CANAIS.bat, { d: 1 });
+  delete CANAIS.oleo.cabo;
+  Object.assign(CANAIS, {
+    torq: { n: 'Torque informado', c: 'Torque', u: '%', min: 0, max: 110, d: 0, i: 'carga', raro: 1 },
+    lam: { n: 'Mistura medida (lambda)', c: 'Lambda', u: 'λ', min: 0.6, max: 1.4, d: 2, i: 'mistura', raro: 1 },
+    ral: { n: 'Pressão da bomba de alta', c: 'Bomba alta', u: 'bar', min: 0, max: 220, d: 0, i: 'bico', raro: 1 },
+    nivel: { n: 'Nível do tanque', c: 'Tanque', u: '%', min: 0, max: 100, d: 0, i: 'bomba', raro: 1 },
+    etanol: { n: 'Etanol no combustível', c: 'Etanol', u: '%', min: 0, max: 100, d: 0, i: 'bomba', raro: 1 },
+    ext: { n: 'Temperatura de fora', c: 'Fora', u: '°C', min: -10, max: 50, d: 0, i: 'termometro', raro: 1 },
+  });
+}
 export const ORDEM = Object.keys(CANAIS);
 
 /* ---------- faixas normais do M52TU, por situação do motor ---------- */
-const REF = {
+const REF_E46 = {
   r: {
     lenta: [650, 800],
     fria: [650, 1150],
@@ -166,22 +185,55 @@ const REF = {
   lli: { lenta: [-12, 12], tx: 'Perto de zero. Longe disso, a central está brigando para segurar a rotação.' },
 };
 for (const k of ['stft1', 'ltft1', 'stft2', 'ltft2'])
-  REF[k] = {
+  REF_E46[k] = {
     lenta: [-10, 10],
     roda: [-10, 10],
     tx: 'De −10 a +10 %. Fora disso, procure entrada de ar falso, sensor de ar, bicos ou sonda.',
   };
-export const textoRef = k => (EH_E46 && REF[k] ? REF[k].tx : '');
+/* N20: água e óleo do manual da BMW; o resto são faixas comuns em motor turbo, sem medida neste carro */
+const REF_F30 = {
+  r: { lenta: [600, 850], fria: [650, 1300], tx: 'Lenta quente: perto de 700 rpm. Fria fica mais alta para aquecer o catalisador.' },
+  agua: {
+    lenta: [80, 112],
+    roda: [80, 112],
+    tx: 'A central escolhe: 109 °C com pouca carga, 106 no uso normal, 95 com carga alta e 80 no máximo desempenho. Ver a água cair quando você acelera é normal. Acima de 117 °C ela começa a proteger o motor.',
+  },
+  bat: {
+    lenta: [12.2, 15.6],
+    roda: [12.2, 15.6],
+    fria: [12.2, 15.6],
+    off: [12.1, 13],
+    tx: 'O alternador é controlado: carrega forte ao frear e descansa ao acelerar. Variar de 12,2 a 15,5 V com o motor ligado é normal.',
+  },
+  adm: {
+    lenta: [0, 65],
+    roda: [0, 55],
+    fria: [-5, 50],
+    tx: 'Ar perto do motor. Num turbo, quanto mais quente, menos força: a central tira avanço para proteger.',
+  },
+  turbo: {
+    tx: 'Acima de zero é pressão do turbo; abaixo, vácuo. Com pouca carga fica perto de zero, porque no N20 quem dosa o ar é o Valvetronic, não a borboleta.',
+  },
+  oleo: {
+    lenta: [75, 125],
+    roda: [80, 130],
+    tx: 'Óleo quente: 90 a 120 °C. Abaixo de 80 °C evite pé no fundo. A central começa a proteger o motor em 143 °C.',
+  },
+  stft1: REF_E46.stft1,
+  ltft1: REF_E46.ltft1,
+};
+const REF = F30 ? REF_F30 : REF_E46;
+export const textoRef = k => (DE_FABRICA && REF[k] ? REF[k].tx : '');
 export const faixaNormal = (k, situacao) => {
-  const f = EH_E46 && REF[k] && REF[k][situacao];
+  const f = DE_FABRICA && REF[k] && REF[k][situacao];
   return f ? { lo: f[0], hi: f[1] } : null;
 };
 /** Faixa fixa desenhada nos relógios pequenos (motor quente e ligado). */
 export const FAIXA_RELOGIO = {
-  agua: [85, 108],
-  bat: [13.4, 14.8],
+  agua: F30 ? [80, 112] : [85, 108],
+  bat: F30 ? [12.2, 15.6] : [13.4, 14.8],
   adm: [0, 55],
-  oleo: [80, 125],
+  oleo: F30 ? [80, 130] : [80, 125],
   stft1: [-10, 10],
   ltft1: [-10, 10],
   stft2: [-10, 10],

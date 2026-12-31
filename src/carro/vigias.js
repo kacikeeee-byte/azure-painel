@@ -1,7 +1,7 @@
 /* Vigias: olham as leituras o tempo todo e avisam quando algo sai do normal, com o que fazer.
    Uma função só por assunto. Na versão antiga duas tinham o mesmo nome e estes avisos nunca disparavam. */
 import { ouve, emite } from '../nucleo/eventos.js';
-import { aj, ler, guardar, EH_E46 } from '../nucleo/armazem.js';
+import { aj, ler, guardar, F30, DE_FABRICA, MODELO } from '../nucleo/armazem.js';
 import { le, nivel, ligado, ehDemo, con, situacao } from '../nucleo/estado.js';
 import { CANAIS } from './canais.js';
 import { fala, bip } from '../nucleo/voz.js';
@@ -90,27 +90,27 @@ ouve('segundo', () => {
   if (v > 20) S.mov++;
   const min = (t - S.ligou) / 60000;
   temperatura(ag, v, t);
-  if (EH_E46 && ag != null && min > 12 && S.mov > 300 && ag < 78)
+  if (DE_FABRICA && ag != null && min > 12 && S.mov > 300 && ag < 78)
     avisa(
       'termo',
       'av',
       'Motor demorando a esquentar',
-      `Depois de ${Math.round(min)} minutos, a água está em ${Math.round(ag)} °C. O normal é passar de 88 °C. O termostato pode estar travado aberto.`,
+      `Depois de ${Math.round(min)} minutos, a água está em ${Math.round(ag)} °C. O normal é passar de ${F30 ? 90 : 88} °C. O termostato pode estar travado aberto.`,
       { denovo: 240, curto: 'O termostato pode estar travado aberto.', i: 'termometro' },
     );
   mistura(r, cg);
   if (b != null && min > 0.7) {
-    S.alt = r > 1500 && b < 13 ? S.alt + 1 : 0;
-    S.reg = b > 15.2 ? S.reg + 1 : 0;
-    if (S.alt > 20)
+    S.alt = r > 1500 && b < MODELO.tensao.lo ? S.alt + 1 : 0;
+    S.reg = b > MODELO.tensao.alta ? S.reg + 1 : 0;
+    if (S.alt > (F30 ? 60 : 20))
       avisa(
         'alt',
         'al',
         'Alternador carregando pouco',
-        `A bateria está em ${fx(b, 1)} V com o motor acima de 1.500 rpm. O normal é de 13,5 a 14,7 V. Veja correia, alternador e regulador. O carro pode apagar quando a bateria acabar.`,
+        `A bateria está em ${fx(b, 1)} V com o motor acima de 1.500 rpm. O normal é de ${MODELO.tensao.texto}. Veja correia, alternador e regulador. O carro pode apagar quando a bateria acabar.`,
         { curto: 'O carro pode apagar quando a bateria acabar.', i: 'bateria' },
       );
-    else if (nivel('bat', b) === 'al' && b < 13)
+    else if (nivel('bat', b) === 'al' && b < MODELO.tensao.lo)
       avisa(
         'bat',
         'al',
@@ -129,14 +129,40 @@ ouve('segundo', () => {
     if (!nivel('bat', b)) for (const x of ['alt', 'bat', 'reg']) emite('passou', x);
   }
   const ol = le('oleo');
-  if (ol != null && ol >= 135)
-    avisa('oleo', 'al', 'Óleo muito quente', `Óleo a ${Math.round(ol)} °C. Alivie o motor até baixar de 120 °C.`, {
-      curto: 'Alivie o pé até baixar de 120 °C.',
+  if (ol != null && ol >= MODELO.oleo.al)
+    avisa('oleo', 'al', 'Óleo muito quente', `Óleo a ${Math.round(ol)} °C. Alivie o motor até baixar de ${MODELO.oleo.volta} °C.`, {
+      curto: `Alivie o pé até baixar de ${MODELO.oleo.volta} °C.`,
       i: 'oleo',
     });
-  else if (ol != null && ol < 125) some('oleo');
+  else if (ol != null && ol < MODELO.oleo.av) some('oleo');
+  if (F30) turboEAr();
   meus();
 });
+/* só na F30: o que um motor turbo pede a mais */
+function turboEAr() {
+  const ad = le('adm'),
+    ol = le('oleo'),
+    tb = le('turbo');
+  S.quente = ad != null && ad >= 80 && (le('v') || 0) > 30 ? (S.quente || 0) + 1 : 0;
+  if (S.quente > 20)
+    avisa(
+      'arQuente',
+      'av',
+      'Ar de admissão muito quente',
+      `${Math.round(ad)} °C entrando no motor, com o carro andando. O motor perde força e a central tira avanço para se proteger. Alivie o pé por alguns minutos.`,
+      { denovo: 20, curto: 'O motor perde força. Alivie o pé.', i: 'ar' },
+    );
+  /* óleo grosso e turbo cheio não combinam. Só avisa se a pessoa insiste */
+  S.frio = ol != null && ol < 60 && tb != null && tb > 0.5 ? (S.frio || 0) + 1 : 0;
+  if (S.frio >= 3)
+    avisa(
+      'oleoFrio',
+      'av',
+      'Pé no fundo com o óleo frio',
+      `Óleo a ${Math.round(ol)} °C e turbo a ${fx(tb, 1)} bar. Espere passar de 80 °C para exigir do motor: a água esquenta antes do óleo.`,
+      { denovo: 15, curto: 'Espere o óleo passar de 80 °C.', i: 'oleo' },
+    );
+}
 function temperatura(ag, v, t) {
   if (ag == null) return;
   if (ag >= aj.agua)
@@ -163,7 +189,7 @@ function temperatura(ag, v, t) {
   const sobe = (ag - a[1]) / ((t - a[0]) / 60000),
     u = S.h.filter(x => t - x[0] < 120000).map(x => x[1]),
     osc = Math.max(...u) - Math.min(...u);
-  if (ag >= 98 && sobe >= 1.5)
+  if (ag >= MODELO.agua.sobe && sobe >= 1.5)
     avisa(
       'sobe',
       'av',
@@ -171,7 +197,7 @@ function temperatura(ag, v, t) {
       `${Math.round(ag)} °C, subindo ${fx(sobe, 1)} °C por minuto. Se continuar, pare antes de ferver.`,
       { denovo: 5, curto: 'Se continuar, pare antes de ferver.', i: 'termometro' },
     );
-  else if (ag >= 100 && v > 50)
+  else if (ag >= MODELO.agua.andando && v > 50)
     avisa(
       'andando',
       'av',
@@ -179,7 +205,7 @@ function temperatura(ag, v, t) {
       `${Math.round(ag)} °C com vento no radiador. Confira nível, radiador, reservatório e bomba d’água.`,
       { denovo: 20, curto: 'Confira o nível da água quando esfriar.', i: 'termometro' },
     );
-  else if (ag >= 85 && osc >= 9)
+  else if (ag >= 85 && osc >= MODELO.agua.oscila)
     avisa(
       'oscila',
       'av',
@@ -207,9 +233,13 @@ function mistura(r, cg) {
     avisa(
       'mist' + n + pobre,
       'av',
-      `Mistura ${pobre ? 'pobre' : 'rica'} no banco ${n}`,
-      `A central está ${pobre ? 'colocando' : 'tirando'} ${fx(Math.abs(t))}% de combustível há mais de 30 segundos (banco ${n}, cilindros ${n === 1 ? '1 a 3' : '4 a 6'}). ` +
-        (pobre
+      F30 ? `Mistura ${pobre ? 'pobre' : 'rica'}` : `Mistura ${pobre ? 'pobre' : 'rica'} no banco ${n}`,
+      `A central está ${pobre ? 'colocando' : 'tirando'} ${fx(Math.abs(t))}% de combustível há mais de 30 segundos${F30 ? '' : ` (banco ${n}, cilindros ${n === 1 ? '1 a 3' : '4 a 6'})`}. ` +
+        (F30
+          ? pobre
+            ? 'Procure ar entrando depois do medidor, pressão de combustível baixa ou combustível diferente do habitual. Depois de trocar gasolina por etanol é normal por alguns quilômetros.'
+            : 'Procure bico pingando ou respiro do motor. Depois de trocar etanol por gasolina é normal por alguns quilômetros.'
+          : pobre
           ? dois
             ? 'Os dois bancos estão pobres: procure ar falso, sensor MAF sujo ou pressão de combustível baixa.'
             : 'Só este banco: procure vazamento de vácuo ou bico entupido desse lado.'
@@ -403,7 +433,7 @@ export function analisaSondas(d) {
   return R;
 }
 ouve('segundo', async () => {
-  if (vc.on || !elmAtual() || caboAtual() || ehDemo() || !ligado() || Date.now() - vc.t < 600000) return;
+  if (F30 || vc.on || !elmAtual() || caboAtual() || ehDemo() || !ligado() || Date.now() - vc.t < 600000) return;
   const r = le('r') || 0,
     ac = le('acel');
   if (!((le('agua') || 0) >= 80 && r >= 1300 && r <= 3200 && (le('v') || 0) >= 35 && (ac == null || ac < 60))) return;
@@ -472,7 +502,7 @@ export function avisaCodigos(antes, R) {
     'dtc' + N.join(),
     ig ? 'al' : 'av',
     um ? `Código novo: ${x}` : `${N.length} códigos novos`,
-    N.map(k => `${k}: ${descreve(k)}${EH_E46 && dica(k) ? '. ' + dica(k) : ''}`).join(' ') +
+    N.map(k => `${k}: ${descreve(k)}${DE_FABRICA && dica(k) ? '. ' + dica(k) : ''}`).join(' ') +
       (c.length ? '' : ' Ainda pendente: se repetir, vira código gravado.'),
     {
       voz: um ? `código de falha novo. ${descreve(x)}` : `${N.length} códigos de falha novos`,

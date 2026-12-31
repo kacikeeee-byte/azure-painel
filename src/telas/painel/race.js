@@ -2,7 +2,8 @@
    quatro leituras que mudam de cor quando saem do normal e o traço dos últimos 20 segundos. */
 import { limita, fx, sinal, volta as tempo } from '../../nucleo/util.js';
 import { le, situacao } from '../../nucleo/estado.js';
-import { caboAtual } from '../../carro/conexao.js';
+import { F30 } from '../../nucleo/modelo.js';
+import { caboAtual, elmAtual } from '../../carro/conexao.js';
 import { vermelho, giroTroca, marcha } from '../../carro/motor.js';
 import { vt, tempoVolta, delta, g, retomaG, paraG, temCurva } from '../../carro/pista.js';
 import { quer, larga } from '../../carro/gps.js';
@@ -11,7 +12,10 @@ import { Barrinha, noLugar } from './barrinha.js';
 
 const N = 70,
   JANELA = 20;
-const PADRAO = () => ({ t0: 'agua', t1: caboAtual() ? 'oleo' : 'adm', t2: 'bat', t3: 'avanco' });
+const PADRAO = () =>
+  F30
+    ? { t0: 'turbo', t1: elmAtual() && elmAtual().sup.size && !elmAtual().sup.has('5C') ? 'agua' : 'oleo', t2: 'adm', t3: 'avanco' }
+    : { t0: 'agua', t1: caboAtual() ? 'oleo' : 'adm', t2: 'bat', t3: 'avanco' };
 
 export class Race {
   constructor(pai, { ret, t, escuro }) {

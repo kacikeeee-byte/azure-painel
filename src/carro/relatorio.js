@@ -1,5 +1,5 @@
 /* Relatório para o mecânico: uma página só, que abre em qualquer navegador, e a versão em texto. */
-import { aj, ler, PERFIL, EH_E46 } from '../nucleo/armazem.js';
+import { aj, ler, EH_E46, F30, CARRO, MODELO } from '../nucleo/armazem.js';
 import { le, situacao, normalAgora, foraDoNormal, ligado } from '../nucleo/estado.js';
 import { esc, fx, sinal, milhar, quando, dura, real } from '../nucleo/util.js';
 import { CANAIS, CANAIS_REF, SITUACAO } from './canais.js';
@@ -12,7 +12,6 @@ import { olhaTudo, historico } from './guardian.js';
 import { TESTES, ultimoTeste } from './testes.js';
 import { TIPOS, melhorDe } from './medidas.js';
 
-const CARRO = EH_E46 ? 'BMW E46 323i' : PERFIL;
 function partes() {
   const S = [],
     sec = (t, L) => {
@@ -35,6 +34,7 @@ function partes() {
     id = ler('ds2Id');
   const topo = [
     EH_E46 ? `Motor M52TU 2.5, central Siemens MS42, câmbio ${ehAutomatico() ? 'automático' : 'manual'}` : '',
+    F30 ? `Motor N20 2.0 turbo (${MODELO.motores[aj.motor].n}), câmbio automático ZF 8HP45` : '',
     o != null ? `Hodômetro estimado: ${milhar(o)} km` : '',
     id && id.txt ? 'Central: ' + id.txt : '',
   ].filter(Boolean);
@@ -88,9 +88,9 @@ function partes() {
       }),
     );
   }
-  for (const k of ['ck', 'pt', 'so', 'va', 'tc']) {
+  for (const k of ['ck', 'pt', 'so', 'va', 'tu', 'tc']) {
     const t = ultimoTeste(k);
-    if (t)
+    if (t && TESTES[k])
       sec(
         `${TESTES[k].n}, ${quando(t.d)}`,
         t.itens.map(x => ({ n: x.t, st: x.nv, d: x.d })),
@@ -219,13 +219,13 @@ h2{font-size:17px;margin:28px 0 4px}table{width:100%;border-collapse:collapse}td
 i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#b9c0c8}i.ok{background:#1a8f4c}i.av{background:#d98200}i.al{background:#cf2a22}footer{margin-top:32px;color:#4d5661;font-size:14px}@media print{body{padding:0}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body><main>
 <header><h1>Relatório do carro: ${esc(CARRO)}</h1><p>Gerado ${esc(quando(Date.now()))}</p>${topo.map(t => `<p>${esc(t)}</p>`).join('')}</header>
 ${S.map(s => `<h2>${esc(s.t)}</h2><table>${s.l.map(x => `<tr><td>${x.st != null && x.st !== '' ? `<i class="${x.st}"></i>` : ''}${esc(x.n)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</td><td>${esc(x.v || '')}</td></tr>`).join('')}</table>`).join('')}
-<footer>Gerado pelo Azure. As notas são estimativas e as causas são hipóteses, a partir do OBD2 e do cabo: confirme no scanner da oficina antes de trocar peças.</footer></main></body></html>`;
+<footer>Gerado pelo Azure. As notas são estimativas e as causas são hipóteses, a partir do OBD2${F30 ? '' : ' e do cabo'}: confirme no scanner da oficina antes de trocar peças.</footer></main></body></html>`;
 }
 /** Resumo em Markdown para o segundo cérebro (Obsidian / Maple). */
 export function resumoMaple() {
   const hoje = new Date().toISOString().slice(0, 10),
     vs = ler('viagens', []);
-  let m = `---\ntipo: fonte\nfonte: Azure Painel OBD2\ndata: ${hoje}\ntags: [carro, bmw-e46, obd2]\n---\n# ${CARRO}, resumo do Azure (${hoje})\n\nVer também [[BMW E46]].\n\n`;
+  let m = `---\ntipo: fonte\nfonte: ${F30 ? MODELO.nome : 'Azure Painel OBD2'}\ndata: ${hoje}\ntags: [carro, ${MODELO.tag}, obd2]\n---\n# ${CARRO}, resumo do Azure (${hoje})\n\nVer também [[${MODELO.padrao}]].\n\n`;
   if (vs.length)
     m +=
       '## Últimas viagens\n| Data | Distância | Tempo | Vel. máx. | Consumo | Custo |\n|---|---|---|---|---|---|\n' +

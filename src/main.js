@@ -1,7 +1,7 @@
 /* Ponto de partida do Azure. */
 import { $, $$, esc, deNoite } from './nucleo/util.js';
 import { ouve, ligaRelogio } from './nucleo/eventos.js';
-import { aj } from './nucleo/armazem.js';
+import { aj, MODELO } from './nucleo/armazem.js';
 import { con, ehDemo, le } from './nucleo/estado.js';
 import { iniciaVoz } from './nucleo/voz.js';
 import { iniciaUi, diz, acoes } from './telas/ui.js';
@@ -43,7 +43,7 @@ ouve('tela', a => {
     saiu = null;
   }
   t.innerHTML = aba === 'painel' ? a.def.html(a.arg) : `<div class="pagina">${topo(a)}${a.def.html(a.arg)}</div>`;
-  document.title = (typeof a.def.titulo === 'function' ? a.def.titulo(a.arg) : a.def.titulo) + ' | Azure';
+  document.title = (typeof a.def.titulo === 'function' ? a.def.titulo(a.arg) : a.def.titulo) + ' | ' + MODELO.nome;
   if (a.def.depois) saiu = a.def.depois(t, a.arg) || null;
 });
 function topo(a) {
@@ -86,4 +86,4 @@ iniciaRotas();
 ligaRelogio();
 iniciaAtualizacao();
 tentaSozinho();
-if (__TESTE__) window.__azure = { acoes, con, le, aj, avisos, marcha, tabela, cd };
+if (__TESTE__) window.__azure = { acoes, con, le, aj, avisos, marcha, tabela, cd, modelo: MODELO.nome };

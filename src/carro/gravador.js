@@ -3,6 +3,7 @@ import { ouve, emite } from '../nucleo/eventos.js';
 import { gravacoes } from '../nucleo/armazem.js';
 import { le, ligado, con, ehDemo } from '../nucleo/estado.js';
 import { marcha } from './motor.js';
+import { F30 } from '../nucleo/modelo.js';
 export const KS = [
   'r',
   'v',
@@ -23,6 +24,7 @@ export const KS = [
   'oleo',
   'g',
 ];
+if (F30) KS.splice(KS.indexOf('stft2'), 2, 'turbo', 'pot');
 const MAX = 3 * 3600;
 export let gravando = null;
 export function comeca() {

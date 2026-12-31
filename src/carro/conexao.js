@@ -1,7 +1,7 @@
 /* Quem está mandando os dados: Vgate, cabo, demonstração ou uma gravação. Um de cada vez. */
 import { espera } from '../nucleo/util.js';
 import { emite, ouve } from '../nucleo/eventos.js';
-import { aj, guardar, salvaAj, PERFIL } from '../nucleo/armazem.js';
+import { aj, guardar, salvaAj, PERFIL, MODELO } from '../nucleo/armazem.js';
 import { con, mudaCon, poe, esquece, contaLeitura, releFator } from '../nucleo/estado.js';
 import { fala } from '../nucleo/voz.js';
 import { Elm, prepara, PIDS, Rodizio, vidaDe, bytes } from './elm.js';
@@ -30,7 +30,7 @@ export function reg(t) {
 }
 export const textoRegistro = () =>
   [
-    'AZURE, REGISTRO DA CONEXÃO',
+    MODELO.nome.toUpperCase() + ', REGISTRO DA CONEXÃO',
     'Versão: ' + __VERSAO__,
     'Carro: ' + PERFIL,
     new Date().toISOString(),
@@ -230,6 +230,15 @@ async function laco(g, e, comCarro) {
     ultV = 0,
     desde = performance.now();
   const viva = () => g === ger && e === elm && e.viva;
+  /** A central parou de responder: ignição desligada. */
+  const dorme = n => {
+    if (n < 8 || performance.now() - desde <= 4000) return false;
+    const v = con.volt;
+    esquece();
+    mudaCon({ estado: 'semcarro', volt: v });
+    emite('ignicao', false);
+    return true;
+  };
   try {
     while (viva()) {
       if (ocupado) {
@@ -263,6 +272,25 @@ async function laco(g, e, comCarro) {
         } else await espera(1500);
         continue;
       }
+      if (e.porVez > 1 && !(rodizio.extra && rodizio.extra.length)) {
+        const L = rodizio.lote(e.sup, e.porVez);
+        let o = {};
+        try {
+          if (L.length) o = await e.pids(L);
+        } catch (x) {
+          if (x.tipo === 'caiu') break;
+        }
+        if (!viva()) break;
+        const ks = Object.keys(o);
+        if (ks.length) {
+          if (o['0B']) con.coletor = 'real';
+          for (const q of ks) poe(PIDS[q][0], PIDS[q][1](o[q]), vidaDe(PIDS[q][0]));
+          contaLeitura(ks.length);
+          nulas = 0;
+          desde = performance.now();
+        } else if (dorme(++nulas)) comCarro = false;
+        continue;
+      }
       const p = rodizio.proxima(e.sup);
       if (!p) {
         await espera(250);
@@ -283,13 +311,7 @@ async function laco(g, e, comCarro) {
         contaLeitura();
         nulas = 0;
         desde = performance.now();
-      } else if (++nulas >= 8 && performance.now() - desde > 4000) {
-        comCarro = false;
-        const v = con.volt;
-        esquece();
-        mudaCon({ estado: 'semcarro', volt: v });
-        emite('ignicao', false);
-      }
+      } else if (dorme(++nulas)) comCarro = false;
     }
   } catch (x) {
     if (x.tipo !== 'caiu') {

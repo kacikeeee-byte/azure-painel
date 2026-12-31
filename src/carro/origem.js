@@ -1,8 +1,10 @@
 /* De onde vem cada número. O app não mostra uma conta como se fosse leitura do carro, e diz o que não existe e por quê. */
 import { con, existe } from '../nucleo/estado.js';
+import { ler } from '../nucleo/armazem.js';
 import { CANAIS } from './canais.js';
+import { F30 } from '../nucleo/modelo.js';
 import { caboAtual, elmAtual } from './conexao.js';
-import { PID_DE } from './elm.js';
+import { PID_DE, pidDe } from './elm.js';
 
 export const ORIGENS = {
   real: 'Real',
@@ -35,10 +37,24 @@ export function origem(k) {
   if (con.fonte === 'demo') return o('sim', 'Demonstração: número inventado pelo app, não é o seu carro.');
   if (c && c.cabo && !caboAtual() && !existe(k))
     return o('nao', 'Pelo Vgate a central não informa. Só pelo cabo K+DCAN.');
-  if (k === 'map' && con.coletor !== 'real') return o(...COLETOR_E46);
+  if (!F30 && k === 'map' && con.coletor !== 'real') return o(...COLETOR_E46);
+  if (F30) {
+    if (k === 'pot' && con.torque) return o('calc', 'Torque que a central informa vezes a rotação. É a conta dela, não uma bancada.');
+    if (k === 'maf' && con.arCalc) return o('calc', 'Sai da carga absoluta que a central informa e do tamanho do motor.');
+    if (k === 'turbo' && ['off', 'on'].includes(con.estado) && elmAtual() && !elmAtual().sup.has('0B') && !existe('turbo'))
+      return o('nao', 'A central deste carro não informa a pressão do coletor pelo OBD padrão.');
+    if (k === 'turbo')
+      return existe('baro')
+        ? o('calc', 'Pressão do coletor menos a pressão de fora, as duas lidas da central. O pedido padrão para em 1,5 bar.')
+        : ler('ambiente') != null
+          ? o('calc', 'Pressão do coletor menos a de fora, medida com o motor parado e a ignição ligada.')
+          : o('est', 'Supõe pressão de fora de 1 bar. Conecte com o motor parado para o app medir a de verdade.');
+    if (existe('vaz') && ['med', 'cons', 'lh', 'media'].includes(k))
+      return o('calc', 'Usa os litros por hora que a própria central informa.');
+  }
   if (CONTA[k]) return o(...CONTA[k]);
   const e = elmAtual();
-  if (e && e.sup.size && PID_DE[k] && !e.sup.has(PID_DE[k]) && !existe(k))
+  if (e && e.sup.size && PID_DE[k] && !e.sup.has(pidDe(k, e.sup)) && !existe(k))
     return o('nao', 'A central deste carro não informa.');
   if (k === 'bat')
     return o('real', caboAtual() ? 'Medida pela central do motor.' : 'Medida pelo Vgate na tomada de diagnóstico.');

@@ -2,7 +2,8 @@
 import { guardar } from '../nucleo/armazem.js';
 import { ehDemo } from '../nucleo/estado.js';
 import { elmAtual, caboAtual, exclusivo, reg } from './conexao.js';
-import { bytes, linhas } from './elm.js';
+import { bytes, linhas, mensagens } from './elm.js';
+import { F30 } from '../nucleo/modelo.js';
 import { hexa } from './ds2.js';
 import { HISTORICO_SIM } from './simulador.js';
 
@@ -76,6 +77,37 @@ const T = {
   P0605: 'Memória da central do motor',
   P0606: 'Processador da central do motor',
   P0700: 'O câmbio automático registrou uma falha',
+  P0010: 'Comando variável de admissão (VANOS): circuito',
+  P0011: 'Comando variável de admissão (VANOS): adiantado demais',
+  P0012: 'Comando variável de admissão (VANOS): atrasado demais',
+  P0013: 'Comando variável de escape (VANOS): circuito',
+  P0014: 'Comando variável de escape (VANOS): adiantado demais',
+  P0015: 'Comando variável de escape (VANOS): atrasado demais',
+  P0016: 'Virabrequim e comando de admissão fora de sincronismo',
+  P0017: 'Virabrequim e comando de escape fora de sincronismo',
+  P0033: 'Válvula de alívio do turbo: circuito',
+  P0034: 'Válvula de alívio do turbo: sinal baixo',
+  P0035: 'Válvula de alívio do turbo: sinal alto',
+  P0087: 'Pressão da linha de combustível baixa demais',
+  P0088: 'Pressão da linha de combustível alta demais',
+  P0106: 'Sensor de pressão do coletor: fora da faixa',
+  P0107: 'Sensor de pressão do coletor: sinal baixo',
+  P0108: 'Sensor de pressão do coletor: sinal alto',
+  P0190: 'Sensor de pressão da linha de combustível: circuito',
+  P0191: 'Sensor de pressão da linha de combustível: fora da faixa',
+  P0234: 'Turbo: pressão acima do permitido',
+  P0235: 'Sensor de pressão do turbo: circuito',
+  P0236: 'Sensor de pressão do turbo: fora da faixa',
+  P0237: 'Sensor de pressão do turbo: sinal baixo',
+  P0238: 'Sensor de pressão do turbo: sinal alto',
+  P0243: 'Válvula de controle do turbo (wastegate): circuito',
+  P0245: 'Válvula de controle do turbo (wastegate): sinal baixo',
+  P0246: 'Válvula de controle do turbo (wastegate): sinal alto',
+  P0299: 'Turbo: pressão abaixo do esperado',
+  P0597: 'Termostato elétrico: circuito',
+  P0598: 'Termostato elétrico: sinal baixo',
+  P0599: 'Termostato elétrico: sinal alto',
+  P2263: 'Turbo: desempenho do sistema de pressão',
   P1083: 'Mistura pobre no limite do ajuste, banco 1',
   P1084: 'Mistura rica no limite do ajuste, banco 1',
   P1085: 'Mistura pobre no limite do ajuste, banco 2',
@@ -99,6 +131,31 @@ const SONDA = ['circuito', 'sinal baixo', 'sinal alto', 'resposta lenta', 'sem a
   }),
 );
 
+const D_F30 = [
+  [
+    /^P0(299)$|^P2263$/,
+    'Procure mangueira solta ou rachada entre o turbo, o intercooler e a borboleta. Depois, wastegate e válvula de alívio.',
+  ],
+  [/^P0(234|243|245|246)$/, 'Veja a wastegate, o atuador e a mangueira de vácuo dela. Com remap, o mapa também pode pedir pressão demais.'],
+  [/^P0(23[5-8]|10[678])$/, 'Confira o conector do sensor de pressão, no caminho do ar depois do intercooler.'],
+  [
+    /^P001[67]$/,
+    'Peça para medir o sincronismo antes de rodar muito. No N20, desgaste da corrente de comando e das guias é uma causa conhecida.',
+  ],
+  [/^P001[0-5]$/, 'Comece pelo nível e pela validade do óleo. Depois, a válvula do VANOS e a tela dela.'],
+  [/^P0(087|088|190|191)$/, 'Bomba de alta, bomba do tanque ou sensor da linha. Precisa de scanner que leia as duas pressões.'],
+  [/^P0(171|170)$/, 'Procure ar entrando depois do medidor: mangueiras, tampa de óleo e respiro do motor. Depois, combustível.'],
+  [/^P0172$/, 'Procure bico pingando ou respiro do motor. Combustível diferente do habitual também mexe.'],
+  [
+    /^P030[1-4]$/,
+    'Troque a bobina e a vela desse cilindro com as de outro. Se a falha mudar de cilindro, a peça trocada é a principal suspeita.',
+  ],
+  [/^P0300$/, 'Em vários cilindros ao mesmo tempo, comece por velas, combustível e entrada de ar.'],
+  [/^P0(125|128|116|59[789])$/, 'O termostato da F30 é elétrico, numa peça só com a carcaça. Confira também o nível da água.'],
+  [/^P0420$/, 'Antes de condenar o catalisador, veja se há vazamento no escape. Escape esportivo sem catalisador dá este código.'],
+  [/^P0(44\d|45\d)$/, 'Comece pela tampa do tanque: borracha ressecada é a causa mais barata.'],
+  [/^P0700$/, 'O câmbio guarda o defeito dele em outro módulo. Peça a leitura completa num scanner BMW.'],
+];
 const D = [
   [/^P0(100|101|102|103)$/, 'Limpe ou troque o sensor MAF e confira a sanfona de admissão, que costuma rachar na E46.'],
   [
@@ -126,9 +183,9 @@ const D = [
   [/^P056[023]$/, 'Faça o teste de bateria e alternador.'],
   [/^P041\d$/, 'Veja a válvula de ar secundário e a mangueira de vácuo dela. Não afeta o motor quente.'],
 ];
-export const descreve = c => T[c] || 'Código sem descrição aqui. Consulte o INPA ou o manual de oficina.';
+export const descreve = c => T[c] || (F30 ? 'Código sem descrição aqui. Consulte um scanner BMW (ISTA).' : 'Código sem descrição aqui. Consulte o INPA ou o manual de oficina.');
 export const dica = c => {
-  const d = D.find(([r]) => r.test(c));
+  const d = (F30 ? D_F30 : D).find(([r]) => r.test(c));
   return d ? d[1] : '';
 };
 
@@ -144,6 +201,21 @@ export function separa(L) {
         if (!c.includes(x)) c.push(x);
       }
   return c;
+}
+
+/** Códigos de uma resposta em CAN: depois do 43 ou 47 vem a quantidade, que na linha K não existe. */
+export function separaCan(r, modo) {
+  const M = mensagens(r).filter(m => m[0] === modo && m.length > 1);
+  return { ok: M.length > 0, c: separa(M.map(m => m.slice(2, 2 + m[1] * 2))) };
+}
+/** Pergunta ao câmbio (endereço 7E1 da norma). Sempre volta a falar com o motor. */
+async function noCambio(e, f) {
+  await e.tenta('ATSH7E1', { prazo: 1500 });
+  try {
+    return await f();
+  } finally {
+    await e.tenta('ATSH' + e.alvo, { prazo: 1500 });
+  }
 }
 
 /** Só quantos códigos a central tem gravados, ou null. É a pergunta mais curta que existe sobre isso. */
@@ -167,10 +239,30 @@ export async function leCodigos() {
   return exclusivo(async e => {
     const st = bytes(await e.tenta('0101', { prazo: 4000, espera: '4101' }), '41', '01');
     const r3 = await e.tenta('03', { prazo: 7000 }),
-      l3 = linhas(r3, '43'),
-      l7 = linhas(await e.tenta('07', { prazo: 5000 }), '47');
-    const c = separa(l3),
-      pend = separa(l7).filter(x => !c.includes(x)),
+      r7 = await e.tenta('07', { prazo: 5000 });
+    let l3 = linhas(r3, '43'),
+      c,
+      p7,
+      cb = [];
+    if (e.can) {
+      const a = separaCan(r3, 0x43);
+      /* em pedaços nenhuma linha começa com 43: quem diz se houve resposta é a mensagem montada */
+      l3 = a.ok ? [a.c] : [];
+      c = a.c;
+      p7 = separaCan(r7, 0x47).c;
+      /* em alguns carros o câmbio não responde a isto: pergunta uma vez por conexão */
+      if (e.alvo && !e.semCambio) {
+        const q = await noCambio(e, () => e.tenta('03', { prazo: 3000 })),
+          b = separaCan(q, 0x43);
+        if (!b.ok) e.semCambio = true;
+        cb = b.c.filter(x => !c.includes(x));
+        c = [...c, ...cb];
+      }
+    } else {
+      c = separa(l3);
+      p7 = separa(linhas(r7, '47'));
+    }
+    const pend = p7.filter(x => !c.includes(x)),
       n = st && st.length ? st[0] & 0x7f : null,
       mil = st && st.length ? !!(st[0] & 0x80) : null;
     reg(`Códigos: contagem ${n}, lidos ${c.join(' ') || 'nenhum'}, pendentes ${pend.join(' ') || 'nenhum'}`);
@@ -180,7 +272,7 @@ export async function leCodigos() {
           ? `A central diz que há ${n} código(s), mas não respondeu quais. Tente de novo com a ignição ligada.`
           : 'A central não respondeu ao pedido de códigos. Tente de novo com a ignição ligada.',
       };
-    const R = { d: Date.now(), c, pend, mil, n };
+    const R = { d: Date.now(), c, pend, mil, n, ...(cb.length ? { cambio: cb } : {}) };
     if (ehDemo()) HISTORICO_SIM.ultDtc = R;
     else guardar('ultDtc', R);
     return R;
@@ -206,7 +298,12 @@ export async function apagaCodigos() {
       return !!(r && r[2] === 0xa0);
     }).catch(() => false);
   if (!elmAtual()) return false;
-  return exclusivo(async e => /^44/m.test((await e.tenta('04', { prazo: 7000 })).replace(/ /g, ''))).catch(() => false);
+  return exclusivo(async e => {
+    const apaga = async () => /^44/m.test((await e.tenta('04', { prazo: 7000 })).replace(/ /g, ''));
+    const ok = await apaga();
+    if (ok && e.alvo && !e.semCambio) await noCambio(e, apaga);
+    return ok;
+  }).catch(() => false);
 }
 
 const MON = [
@@ -256,6 +353,8 @@ export async function leFoto() {
     ['08', 'Correção curta B2', '%', b => ((b[0] - 128) * 100) / 128, 1],
     ['09', 'Correção longa B2', '%', b => ((b[0] - 128) * 100) / 128, 1],
   ];
+  if (F30) P.splice(7, 2);
+  if (F30) P.splice(4, 0, ['0B', 'Pressão do coletor', 'kPa', b => b[0], 0]);
   return exclusivo(async e => {
     const b = bytes(await e.tenta('020200', { prazo: 4000, espera: '4202' }), '42', '02');
     if (!b || b.length < 3) return { erro: 'A central não guarda essa informação, ou não respondeu.' };

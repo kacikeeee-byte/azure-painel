@@ -1,5 +1,9 @@
 /* Tudo que fica guardado no aparelho. Mesmas chaves da versão antiga (azp_…), para não perder viagens nem manutenção. */
-const CARRO_PADRAO = 'BMW E46';
+import { MODELO, F30 } from './modelo.js';
+export { MODELO, F30 };
+
+const CARRO_PADRAO = MODELO.padrao,
+  PRE = MODELO.pre;
 const cru = {
   le(k) {
     try {
@@ -24,9 +28,14 @@ const cru = {
     }
   },
 };
-export const PERFIL = cru.le('azp_perfil') || CARRO_PADRAO;
+/* o Azure F30 atende um carro só; quem quer vários usa o Azure */
+export const PERFIL = (!F30 && cru.le('azp_perfil')) || CARRO_PADRAO;
 /** Só o carro original usa as faixas normais do M52TU. */
-export const EH_E46 = PERFIL === CARRO_PADRAO;
+export const EH_E46 = !F30 && PERFIL === CARRO_PADRAO;
+/** O carro para o qual o app foi montado: valem os dados de fábrica. */
+export const DE_FABRICA = PERFIL === CARRO_PADRAO;
+/** Nome do carro nas telas, no relatório e na imagem da viagem. */
+export const CARRO = DE_FABRICA ? MODELO.titulo : PERFIL;
 
 /* chaves que cada carro guarda separado */
 const POR_CARRO = new Set([
@@ -62,7 +71,7 @@ const POR_CARRO = new Set([
   'histAvisos',
   'guardianDito',
 ]);
-const chave = k => (EH_E46 || !POR_CARRO.has(k) ? 'azp_' + k : 'azp_' + PERFIL + '__' + k);
+const chave = k => (DE_FABRICA || !POR_CARRO.has(k) ? PRE + k : PRE + PERFIL + '__' + k);
 
 export function ler(k, d = null) {
   const v = cru.le(chave(k));
@@ -139,10 +148,12 @@ const PADRAO = {
   trajeto: 0,
   manut: null,
   avManut: null,
+  motor: null,
+  ...MODELO.ajustes,
 };
 
 function importaAntigo() {
-  const c = ler('cfg'),
+  const c = F30 ? null : ler('cfg'),
     n = {};
   if (!c) return n;
   for (const k of [
@@ -210,6 +221,8 @@ if (!Array.isArray(aj.manut)) aj.manut = [];
 for (const m of aj.manut) m.n = m.n.replace(' (ponto fraco da E46)', '');
 for (const [n, i] of MANUT)
   if (EH_E46 && !aj.manutPronta && !aj.manut.some(m => m.n === n)) aj.manut.push({ n, i, u: null });
+if (F30 && !aj.manutPronta)
+  for (const [n, i, m, gas] of MODELO.manut) aj.manut.push({ n, i, u: null, ...(m ? { m } : {}), ...(gas ? { gas } : {}) });
 aj.manutPronta = 1;
 /* O dono informou em 31/12/2026 que o câmbio é automático. Só troca quem ainda estava em "descobrir sozinho". */
 if (EH_E46 && !aj.cambioInformado) {
@@ -246,6 +259,7 @@ addEventListener('pagehide', () => {
 
 /* ---------- carros ---------- */
 export function carros() {
+  if (F30) return [CARRO_PADRAO];
   try {
     return JSON.parse(cru.le('azp_perfis')) || [CARRO_PADRAO];
   } catch (e) {
@@ -280,11 +294,11 @@ export function apagaCarro(n) {
 
 /* ---------- backup ---------- */
 export function backup() {
-  const o = { app: 'Azure Painel OBD2', v: 2, d: new Date().toISOString(), dados: {} };
+  const o = { app: F30 ? MODELO.nome : 'Azure Painel OBD2', v: 2, d: new Date().toISOString(), dados: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k.startsWith('azp_')) o.dados[k] = localStorage.getItem(k);
+      if (k.startsWith(PRE)) o.dados[k] = localStorage.getItem(k);
     }
   } catch (e) {
     /* sem armazenamento */
@@ -294,7 +308,8 @@ export function backup() {
 export function leBackup(txt) {
   try {
     const o = JSON.parse(txt);
-    return o && o.dados && typeof o.dados === 'object' ? o : null;
+    /* a cópia de um app não serve no outro */
+    return o && o.dados && typeof o.dados === 'object' && Object.keys(o.dados).some(k => k.startsWith(PRE)) ? o : null;
   } catch (e) {
     return null;
   }
@@ -303,8 +318,8 @@ export function restaura(o) {
   let ok = true;
   trancado = true;
   /* backup da versão antiga: apaga os ajustes novos para que sejam lidos de novo a partir dele */
-  if (!('azp_aj' in o.dados) && 'azp_cfg' in o.dados) cru.tira('azp_aj');
-  for (const k in o.dados) if (k.startsWith('azp_')) ok = cru.poe(k, o.dados[k]) && ok;
+  if (!F30 && !('azp_aj' in o.dados) && 'azp_cfg' in o.dados) cru.tira('azp_aj');
+  for (const k in o.dados) if (k.startsWith(PRE)) ok = cru.poe(k, o.dados[k]) && ok;
   return ok;
 }
 
@@ -318,7 +333,7 @@ function abre() {
         nao(new Error('sem banco'));
         return;
       }
-      const r = indexedDB.open('azure', 1);
+      const r = indexedDB.open(MODELO.banco, 1);
       r.onupgradeneeded = () => r.result.createObjectStore('gravacoes', { keyPath: 'id' });
       r.onsuccess = () => ok(r.result);
       r.onerror = () => nao(r.error);

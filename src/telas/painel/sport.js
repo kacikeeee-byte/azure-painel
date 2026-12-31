@@ -2,7 +2,8 @@
    A marcha fica no centro; a velocidade sai pelo lado aberto do relógio. */
 import { limita, fx } from '../../nucleo/util.js';
 import { le } from '../../nucleo/estado.js';
-import { caboAtual } from '../../carro/conexao.js';
+import { F30 } from '../../nucleo/modelo.js';
+import { caboAtual, elmAtual } from '../../carro/conexao.js';
 import { vermelho, giroTroca, marcha } from '../../carro/motor.js';
 import { tanque } from '../../carro/consumo.js';
 import { imagem, fundo, camada, tom } from '../temas.js';
@@ -16,12 +17,13 @@ const G = Math.PI / 180,
   LEDS = 17;
 const P = (a, r) => (100 + r * Math.cos(a * G)).toFixed(2) + ' ' + (100 + r * Math.sin(a * G)).toFixed(2);
 const PADRAO = () => ({
-  s0: 'agua',
-  s1: caboAtual() ? 'oleo' : 'adm',
-  s2: 'bat',
+  s0: F30 ? 'turbo' : 'agua',
+  s1: F30 ? (semOleo() ? 'adm' : 'oleo') : caboAtual() ? 'oleo' : 'adm',
+  s2: F30 ? 'agua' : 'bat',
   s3: 'med',
   s4: tanque() ? 'aut' : 'viagem',
 });
+const semOleo = () => !!elmAtual() && elmAtual().sup.size > 0 && !elmAtual().sup.has('5C');
 let uid = 0;
 
 export class Sport {

@@ -1,13 +1,14 @@
 {
   "name": "azure-painel",
-  "version": "3.0.0",
+  "version": "3.0.1",
+  "versaoF30": "1.0.0",
   "private": true,
-  "description": "Painel OBD2 para a BMW E46 323i (MS42): Vgate por Bluetooth ou cabo K+DCAN",
+  "description": "Azure (BMW E46 323i) e Azure F30 (BMW F30 2.0 turbo): painéis OBD2 pelo Vgate",
   "type": "module",
   "scripts": {
     "monta": "node monta.mjs",
-    "teste": "node --test testes/unidade.test.js",
-    "tela": "node monta.mjs --teste && node testes/tela.mjs",
+    "teste": "node --test testes/unidade.test.js testes/f30.test.js",
+    "tela": "node monta.mjs --teste && node testes/tela.mjs && node testes/tela-f30.mjs",
     "confere": "eslint src testes monta.mjs",
     "publica": "sh ferramentas/publica.sh"
   },

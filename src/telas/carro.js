@@ -1,7 +1,7 @@
 /* Aba Carro: autonomia, viagens, abastecimentos, manutenção e bateria parada. */
 import { $, fx, esc, milhar, real, quando, dura, dia } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
-import { aj, ler, salvaAj, EH_E46, PERFIL } from '../nucleo/armazem.js';
+import { aj, ler, salvaAj, EH_E46, CARRO } from '../nucleo/armazem.js';
 import {
   bordo,
   resumoAtual,
@@ -79,7 +79,7 @@ function resumo() {
   return { topo, agora, mes };
 }
 tela('carro', {
-  titulo: () => (EH_E46 ? 'BMW E46 323i' : PERFIL),
+  titulo: CARRO,
   html: () => {
     const r = resumo(),
       vs = ler('viagens', []),

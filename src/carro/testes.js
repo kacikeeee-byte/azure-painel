@@ -1,7 +1,7 @@
 /* Testes guiados. Cada um é um roteiro com passos; a tela só mostra o que o roteiro manda.
    Se o carro desconecta ou a pessoa para, o roteiro acaba na hora: nada fica rodando com leitura velha. */
 import { ouve, emite } from '../nucleo/eventos.js';
-import { ler, guardar, EH_E46 } from '../nucleo/armazem.js';
+import { ler, guardar, EH_E46, F30 } from '../nucleo/armazem.js';
 import { le, ehDemo, con, brutaV, totalLeituras } from '../nucleo/estado.js';
 import { espera, fx, sinal, media, desvio, limita } from '../nucleo/util.js';
 import { fala, bip } from '../nucleo/voz.js';
@@ -155,7 +155,7 @@ async function checkup(R) {
       nv = 'av';
       tx = `${q} Um pouco alta, mas aceitável. Acompanhe.`;
     }
-    o.push(item(nv, `Mistura, banco ${b} (cilindros ${b === 1 ? '1 a 3' : '4 a 6'})`, tx));
+    o.push(item(nv, F30 ? 'Mistura' : `Mistura, banco ${b} (cilindros ${b === 1 ? '1 a 3' : '4 a 6'})`, tx));
   }
   if (!L.t1.length && !L.t2.length)
     o.push(item('av', 'Mistura', 'O carro não informou as correções, então não deu para avaliar ar falso.'));
@@ -509,7 +509,7 @@ function resumoCarro(A, modo, leituras) {
     M = {};
   for (const f in fx2) {
     M[f] = {};
-    for (const k of ['r', 'avanco', 'carga', 'maf', 'inj', 'stft1', 'stft2', 'ltft1', 'ltft2', 'acel', 'isa', 'lli']) {
+    for (const k of ['r', 'avanco', 'carga', 'maf', 'inj', 'stft1', 'stft2', 'ltft1', 'ltft2', 'acel', 'isa', 'lli', 'turbo']) {
       const m = media(sel(f, k, fx2[f]));
       if (m != null) M[f][k] = Math.round(m * 100) / 100;
     }
@@ -543,33 +543,33 @@ function itensCarro(S, outro) {
     add = (t, v, ok, d) => o.push(item(ok == null ? '' : ok ? 'ok' : 'av', `${t}: ${v}`, d));
   if (S.batOff != null) add('Bateria parada', fx(S.batOff, 1) + ' V', S.batOff >= 12.3, 'Bom: 12,4 V ou mais.');
   if (S.bat != null)
-    add('Alternador na lenta', fx(S.bat, 1) + ' V', S.bat >= 13.4 && S.bat <= 14.8, 'Normal: 13,4 a 14,8 V.');
+    add('Alternador na lenta', fx(S.bat, 1) + ' V', F30 ? S.bat >= 12.2 && S.bat <= 15.6 : S.bat >= 13.4 && S.bat <= 14.8, F30 ? 'Normal: 12,2 a 15,6 V. O alternador é controlado.' : 'Normal: 13,4 a 14,8 V.');
   if (l.r != null)
     add(
       'Marcha lenta',
       fx(l.r) + ' rpm',
-      q ? l.r >= 650 && l.r <= 800 : null,
-      'Normal com motor quente: 650 a 800 rpm.',
+      q ? l.r >= (F30 ? 600 : 650) && l.r <= (F30 ? 850 : 800) : null,
+      `Normal com motor quente: ${F30 ? '600 a 850' : '650 a 800'} rpm.`,
     );
   if (S.osc != null) add('Oscilação da lenta', fx(S.osc) + ' rpm', S.osc <= 25, 'Normal: até 25 rpm.');
   if (l.maf != null)
     add(
       'Fluxo de ar na lenta',
       fx(l.maf, 1) + ' g/s',
-      q ? l.maf >= 3.2 && l.maf <= 5 : null,
-      'Normal com motor quente: 3,2 a 5 g/s.',
+      q && !F30 ? l.maf >= 3.2 && l.maf <= 5 : null,
+      F30 ? 'Sem faixa de referência para o N20. Serve para comparar com você mesmo.' : 'Normal com motor quente: 3,2 a 5 g/s.',
     );
   for (const b of [1, 2]) {
     const s = l['stft' + b],
       g = l['ltft' + b];
     if (s != null || g != null) {
       const t = (s || 0) + (g || 0);
-      add(`Mistura na lenta, banco ${b}`, sinal(t, 1) + '%', q ? Math.abs(t) <= 10 : null, 'Normal: de −10 a +10%.');
+      add(F30 ? 'Mistura na lenta' : `Mistura na lenta, banco ${b}`, sinal(t, 1) + '%', q ? Math.abs(t) <= 10 : null, 'Normal: de −10 a +10%.');
     }
   }
   if (S.agua != null)
-    add('Água no fim', fx(S.agua) + ' °C', S.agua <= 110 ? null : false, '85 a 110 °C depois de aquecer.');
-  if (S.oleo != null) add('Óleo no fim', fx(S.oleo) + ' °C', null, 'Lido pelo cabo.');
+    add('Água no fim', fx(S.agua) + ' °C', S.agua <= (F30 ? 114 : 110) ? null : false, F30 ? '80 a 112 °C depois de aquecer.' : '85 a 110 °C depois de aquecer.');
+  if (S.oleo != null) add('Óleo no fim', fx(S.oleo) + ' °C', null, F30 ? '90 a 120 °C depois de aquecer.' : 'Lido pelo cabo.');
   if (S.gps != null)
     add('Velocímetro contra GPS', sinal(S.gps, 1) + '%', Math.abs(S.gps) <= 5, 'Diferença de até 5% é normal.');
   if (S.hz != null)
@@ -794,6 +794,138 @@ export const TESTES = {
     roda: vanos,
   },
 };
+/* ---------- turbo: quanto enche e em quanto tempo ---------- */
+/** am: [[segundos, rpm, bar, admissão]] desde que o pé chegou ao fundo. { pico, rp, t80, c, q4, sobe } ou null. */
+export function puxadaTurbo(am) {
+  if (am.length < 8) return null;
+  const pico = Math.max(...am.map(x => x[2]));
+  if (pico < 0.15) return null;
+  const i = am.findIndex(x => x[2] === pico),
+    i80 = am.findIndex(x => x[2] >= pico * 0.8),
+    B = {};
+  for (const [, r, b] of am) {
+    const q = Math.round(r / 250) * 250;
+    (B[q] = B[q] || []).push(b);
+  }
+  const alto = am.filter(x => x[1] >= 4200 && x[1] <= 5200).map(x => x[2]),
+    ad = am.map(x => x[3]).filter(x => x != null);
+  return {
+    pico,
+    rp: Math.round(am[i][1] / 50) * 50,
+    t80: am[i80][0] - am[0][0],
+    r80: Math.round(am[i80][1] / 50) * 50,
+    q4: alto.length ? media(alto) : null,
+    sobe: ad.length ? Math.max(...ad) - ad[0] : null,
+    c: Object.keys(B)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map(r => [r, +media(B[r]).toFixed(2)]),
+  };
+}
+async function turbo(R) {
+  R.passo('Um instante', 'Vendo se o motor está quente.', { prog: 0.02 });
+  for (let i = 0; i < 40 && (le('agua') == null || le('turbo') == null); i++) await R.dorme(250);
+  if (le('turbo') == null) throw new Parou('A central não informa a pressão do coletor, então este teste não dá para fazer.');
+  if (!ehDemo() && ((le('agua') || 0) < 75 || (le('oleo') ?? 80) < 75))
+    throw new Parou('O motor ainda está frio. Rode até o óleo e a água passarem de 75 °C e comece de novo.');
+  let D = null;
+  try {
+    for (let n = 0; n < 3 && !D; n++) {
+      rodizio.so = ['r', 'v', 'map', 'acel', 'adm', 'baro'];
+      R.passo(n ? 'Vamos de novo' : 'Rode perto de 1.800 rpm', 'Em 3ª, no modo manual do câmbio, numa reta livre.', {
+        demo: { puxa: 0 },
+        prog: 0.1,
+      });
+      let ok = 0;
+      while (ok < 5) {
+        await R.dorme(250);
+        const r = le('r') || 0,
+          v = le('v') || 0;
+        ok = r > 1300 && r < 2200 && v > 15 ? ok + 1 : 0;
+        R.mostra({
+          leitura: fx(r) + ' rpm',
+          nv: ok ? 'ok' : 'av',
+          nota: ok ? 'Isso, segure aí.' : v <= 15 ? 'Ande um pouco mais.' : r >= 2200 ? 'Alivie o pé.' : 'Acelere um pouco.',
+        });
+      }
+      R.passo('Pise fundo agora', 'Segure até 5.000 rpm e solte.', { demo: { puxa: 1 }, prog: 0.4 });
+      bip(1175, 0.15);
+      const am = [],
+        t0 = performance.now();
+      let pisou = false,
+        pmax = 0;
+      while (performance.now() - t0 < 20000) {
+        await R.dorme(60);
+        const r = le('r') || 0,
+          ac = le('acel'),
+          b = le('turbo');
+        pmax = Math.max(pmax, ac ?? 0);
+        if (!pisou && (ac == null || ac >= 60)) pisou = true;
+        if (pisou && b != null) am.push([performance.now() / 1000, r, b, le('adm')]);
+        R.mostra({
+          leitura: fx(b, 2) + ' bar',
+          nv: pisou ? 'ok' : 'av',
+          nota: pisou ? 'Segure o pé no fundo.' : 'Pise até o fim.',
+          prog: 0.4 + 0.55 * limita((r - 1500) / 3500, 0, 1),
+        });
+        if (r >= 5000 || (pisou && ac != null && ac < pmax - 25)) break;
+        if (!pisou && performance.now() - t0 > 9000) break;
+      }
+      D = am.length && Math.max(...am.map(x => x[1])) >= 3500 ? puxadaTurbo(am) : null;
+      if (!D && n < 2) {
+        fala('Foi curta demais', true);
+        R.mostra({ nota: 'Foi curta demais. Segure até 5.000 rpm.', nv: 'av' });
+        await R.dorme(2500);
+      }
+    }
+  } finally {
+    rodizio.so = null;
+  }
+  if (!D) throw new Parou('Não deu para medir. Precisa de uma acelerada só, com o pé no fundo, de 1.800 a 5.000 rpm.');
+  const antes = ler('guiados', []).find(x => x.tipo === 'tu' && x.pico != null),
+    o = [
+      item('', `Pico de ${fx(D.pico, 2)} bar a ${fx(D.rp)} rpm`, 'Acima da pressão de fora.'),
+      item('', `Encheu em ${fx(D.t80, 1)} s`, `Tempo do pé no fundo até 80% do pico, a ${fx(D.r80)} rpm.`),
+    ];
+  if (D.q4 != null) o.push(item('', `De 4.200 a 5.200 rpm segurou ${fx(D.q4, 2)} bar`, 'Cair um pouco no alto é normal num turbo pequeno.'));
+  if (D.sobe != null) o.push(item('', `O ar de admissão subiu ${fx(D.sobe)} °C`, 'Quanto menos, melhor está trabalhando o intercooler.'));
+  if (antes) {
+    const dif = D.pico - antes.pico,
+      ok = Math.abs(dif) < 0.12;
+    o.push(
+      item(
+        ok ? 'ok' : 'av',
+        `Da última vez o pico foi ${fx(antes.pico, 2)} bar`,
+        ok
+          ? 'Sem mudança importante.'
+          : dif < 0
+            ? 'Caiu. Repita no mesmo lugar e com o mesmo calor. Se confirmar, procure vazamento nas mangueiras do turbo, na wastegate ou na válvula de alívio.'
+            : 'Subiu. Pode ser só um dia mais frio. Se confirmar, veja a wastegate.',
+      ),
+    );
+  } else
+    o.push(
+      item('', 'Esta é a sua referência', 'A BMW não publica o valor certo por rotação, então o app compara o carro com ele mesmo. Repita de vez em quando no mesmo lugar.'),
+    );
+  return guarda('tu', o, { pico: D.pico, t80: D.t80, c: D.c });
+}
+if (F30) {
+  /* sondas de banda larga e outro VANOS: estes dois testes são da E46 */
+  delete TESTES.so;
+  delete TESTES.va;
+  TESTES.ck.d = 'Marcha lenta e 2.500 rpm: acha entrada de ar, mistura e lenta irregular.';
+  TESTES.ck.antes = ['Motor ligado e quente, com o Start/Stop desligado no botão.', 'Carro parado em P, freio de mão puxado.'];
+  TESTES.tu = {
+    n: 'Turbo',
+    d: 'Uma acelerada mostra quanto o turbo enche e em quanto tempo.',
+    antes: [
+      'Motor e óleo quentes, e uma reta livre, sem trânsito. Em 3ª, 5.000 rpm dão uns 90 km/h.',
+      'Respeite o limite da via. A voz guia: não olhe para a tela.',
+    ],
+    antesAuto: ['Use o modo manual, em 3ª, e pare antes do clique no fim do pedal: ele manda o câmbio reduzir.'],
+    roda: turbo,
+  };
+}
 export const ultimoTeste = t => ler('guiados', []).find(x => x.tipo === t) || null;
 
 /* ---------- termostato: roda em segundo plano enquanto o motor esquenta ---------- */

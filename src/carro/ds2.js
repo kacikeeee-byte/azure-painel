@@ -1,5 +1,6 @@
 /* Cabo K+DCAN direto na MS42, protocolo BMW DS2 (o mesmo do INPA). Só leitura, com uma exceção: apagar falhas, sob confirmação.
    Posições contadas a partir do primeiro byte da resposta. Fonte: conversão do INPA, conferida com a coleta real do carro. */
+import { F30 } from '../nucleo/modelo.js';
 import { espera } from '../nucleo/util.js';
 import { Falha } from './elm.js';
 
@@ -29,7 +30,8 @@ export function valorDe(r, m) {
   if (m.s && v >= 2 ** (8 * m.n - 1)) v -= 2 ** (8 * m.n);
   return v * m.f + m.a;
 }
-export const temCabo = () => 'serial' in navigator;
+/* o cabo deste app fala com a MS42 da E46; a F30 usa outro protocolo */
+export const temCabo = () => !F30 && 'serial' in navigator;
 
 /** Todos os valores de um bloco 0B 03. */
 export function valores(r) {

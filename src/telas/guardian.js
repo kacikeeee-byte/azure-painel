@@ -161,6 +161,7 @@ const TESTE = {
   ld: ['diagnostico/teste/ck', 'Fazer o check-up'],
   lt1: ['diagnostico/teste/ck', 'Fazer o check-up'],
   lt2: ['diagnostico/teste/ck', 'Fazer o check-up'],
+  pb: ['diagnostico/teste/tu', 'Testar o turbo'],
   kml: ['carro/consumo', 'Ver consumo'],
   so1: ['diagnostico/teste/so', 'Testar as sondas'],
   so2: ['diagnostico/teste/so', 'Testar as sondas'],
@@ -173,14 +174,15 @@ tela('diagnostico/tendencia', {
     if (!METRICAS[k]) return vazio('Medida não encontrada', 'Volte e escolha outra.');
     const x = olha(k),
       q = x.q || 'viagens',
-      par = { so1: 'so2', so2: 'so1', ca1: 'ca2', ca2: 'ca1', lt1: 'lt2', lt2: 'lt1' }[k];
+      par = { so1: 'so2', so2: 'so1', ca1: 'ca2', ca2: 'ca1', lt1: 'lt2', lt2: 'lt1' }[k],
+      temPar = par && METRICAS[par];
     if (!x.qt)
       return `${vazio('Ainda sem números', `${x.como} ${q === 'viagens' ? 'Vem das viagens com o motor quente.' : 'O app mede sozinho quando dá.'}`)}<div class="bts">${botao(TESTE[k][1], null, { ir: TESTE[k][0] })}</div>`;
     return `<div class="heroi"><div class="gd">${fx(x.ult, x.d)}<small>${x.u}</small></div><p class="${x.st === 'av' ? 'av-t' : ''}">${x.tx}</p></div>
       ${x.P.length > 1 ? `<p class="mut" id="tdC" style="margin-top:20px;min-height:1.4em"></p><canvas class="gf" id="tdG"></canvas>${x.st !== 'poucos' && x.st !== 'ok' && !x.fora ? '<div class="lg-t"><span style="--c:var(--s1)">cada ' + (q === 'viagens' ? 'viagem' : 'medição') + '</span><span style="--c:var(--s2)">tendência</span></div>' : ''}` : ''}
       ${x.porque ? secao('O que pode ser', `<p class="ds">${x.porque}</p>`) : ''}
       ${secao('O que é este número', `<p class="ds">${x.como}${x.faixa ? ` A faixa clara do gráfico é o normal: de ${fx(x.faixa[0], x.faixa[0] % 1 ? 1 : 0)} a ${com(x.faixa[1], { ...x, d: x.faixa[1] % 1 ? 1 : 0 })}.` : ''}</p>`)}
-      <div class="bts">${botao(TESTE[k][1], null, { ir: TESTE[k][0] })}${par ? botao(`Ver banco ${par.slice(-1)}`, null, { ir: 'diagnostico/tendencia/' + par }) : ''}</div>`;
+      <div class="bts">${botao(TESTE[k][1], null, { ir: TESTE[k][0] })}${temPar ? botao(`Ver banco ${par.slice(-1)}`, null, { ir: 'diagnostico/tendencia/' + par }) : ''}</div>`;
   },
   depois: (e, k) => {
     const cv = $('#tdG');

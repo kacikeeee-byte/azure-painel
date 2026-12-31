@@ -1,6 +1,6 @@
 /* Imagem da viagem para compartilhar: o trajeto sem o mapa e sem as pontas, os números e, se a pessoa quiser, uma foto. */
 import { $, fx, dura, limita, enviaArquivo } from '../nucleo/util.js';
-import { EH_E46, PERFIL } from '../nucleo/armazem.js';
+import { CARRO } from '../nucleo/armazem.js';
 import { semPontas, comprimento } from '../carro/trajeto.js';
 import { economia } from '../carro/economia.js';
 import { distancia } from '../nucleo/util.js';
@@ -98,7 +98,7 @@ export async function desenhaCartao({ v, t, foto, titulo }) {
   c.font = f(px);
   while (px > 34 && c.measureText(tt).width > W - 2 * M) c.font = f((px -= 2));
   tx(tt, M, 130, f(px), '#F2F5F7');
-  tx(`${titulo ? dataDe(v.d) + ', ' : ''}${EH_E46 ? 'BMW E46 323i' : PERFIL}`, M, 184, f(32, 400), apoio);
+  tx(`${titulo ? dataDe(v.d) + ', ' : ''}${CARRO}`, M, 184, f(32, 400), apoio);
 
   /* o caminho, no maior tamanho que cabe */
   if (P) {

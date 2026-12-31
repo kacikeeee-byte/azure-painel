@@ -1,5 +1,5 @@
 /* Nota de saúde do motor, de 0 a 100, com o que pesou em cada item. Tempo de aquecimento em minutos. */
-import { EH_E46 } from '../nucleo/armazem.js';
+import { EH_E46, F30, MODELO } from '../nucleo/armazem.js';
 import { le, ligado } from '../nucleo/estado.js';
 import { fx } from '../nucleo/util.js';
 import { notaBat } from './vigias.js';
@@ -24,7 +24,7 @@ export function saude() {
       m <= 5
         ? `Correção de ${fx(m, 1)}%, normal.`
         : m <= 10
-          ? `Correção de ${fx(m, 1)}%. Vale olhar ar falso, sensor MAF e bicos.`
+          ? `Correção de ${fx(m, 1)}%. Vale olhar ${F30 ? 'entrada de ar, combustível e bicos' : 'ar falso, sensor MAF e bicos'}.`
           : `Correção alta, ${fx(m, 1)}%. Procure ar falso primeiro.`,
       'diagnostico/leituras',
     );
@@ -55,7 +55,7 @@ export function saude() {
   if (ligado() && b != null && (le('r') || 0) > 900)
     add(
       'Alternador',
-      b >= 13.5 && b <= 14.8 ? 15 : b >= 13.1 ? 9 : 3,
+      F30 ? (b >= MODELO.tensao.lo && b <= MODELO.tensao.hi ? 15 : 5) : b >= 13.5 && b <= 14.8 ? 15 : b >= 13.1 ? 9 : 3,
       15,
       `${fx(b, 1)} V com o motor ligado.`,
       'diagnostico/testes',
@@ -68,7 +68,7 @@ export function saude() {
       'Pelo último teste guiado.',
       'diagnostico/testes',
     );
-  if (fr.length && EH_E46) {
+  if (fr.length && (EH_E46 || F30)) {
     const a = fr.reduce((s, v) => s + v.aqu, 0) / fr.length;
     add(
       'Aquecimento',

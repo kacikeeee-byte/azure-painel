@@ -1,15 +1,21 @@
 /* Nota de economia: quanto do combustível da viagem dava para não gastar, e em quê. São contas de física com a massa do
    carro; valem como estimativa e para comparar uma viagem com outra. */
 import { limita } from '../nucleo/util.js';
+import { MODELO, F30 } from '../nucleo/modelo.js';
 
 /* 28,7 MJ por litro de gasolina com 32% de etanol. Do que queima, 36% vira trabalho dentro do motor e 28% chega às rodas. */
-const LITRO = 28.7e6,
-  DENTRO = LITRO * 0.36,
-  RODAS = LITRO * 0.28;
+let DENTRO, RODAS;
+/** Etanol tem menos energia por litro: a conta acompanha a mistura do tanque, de 0 a 1. */
+export const energia = et => {
+  const l = et == null ? 28.7e6 : (32.5 - 11.8 * et) * 1e6;
+  DENTRO = l * 0.36;
+  RODAS = l * 0.28;
+};
+energia(F30 ? 0.32 : null);
 /** Força para manter a velocidade (m/s), em newtons: pneus e ar. */
 const resistencia = (m, v) => 0.015 * m * 9.81 + 0.5 * 1.2 * 0.62 * v * v;
-/** Potência perdida em atrito dentro do 2.5, em watts. */
-const atrito = r => (0.8 + r / 10000) * 1e5 * 2.494e-3 * (r / 120);
+/** Potência perdida em atrito dentro do motor, em watts. */
+const atrito = r => (0.8 + r / 10000) * 1e5 * MODELO.cilindrada * (r / 120);
 
 const FREIA = 5; /* km/h por segundo: daqui para cima é freio, não motor segurando */
 /** Litros que dava para não gastar, por motivo, e quantas freadas fortes. */
@@ -52,8 +58,8 @@ export class Medidor {
     /* acima de 110 o ar cobra caro: conta só o que passou do gasto a 110 */
     if (v > 110) e.vel += q * dt * (1 - resistencia(massa, 110 / 3.6) / resistencia(massa, m));
     /* motor quente, pé leve e giro alto: uma marcha acima faria o mesmo com menos atrito */
-    if (r > 3000 && v > 20 && acel != null && acel < 45 && (agua == null || agua >= 70) && !this.f)
-      e.giro += q * dt * limita((atrito(r) - atrito(2500)) / (q * DENTRO), 0, 0.5);
+    if (r > (F30 ? 2600 : 3000) && v > 20 && acel != null && acel < 45 && (agua == null || agua >= 70) && !this.f)
+      e.giro += q * dt * limita((atrito(r) - atrito(F30 ? 2000 : 2500)) / (q * DENTRO), 0, 0.5);
     /* pé no fundo: a central engorda a mistura para proteger o motor */
     if (acel != null && acel >= 75) e.pe += q * dt * 0.1;
   }

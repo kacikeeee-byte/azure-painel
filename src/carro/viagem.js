@@ -1,9 +1,9 @@
 /* Viagens, tanque, abastecimentos e manutenção. A viagem começa com o motor e termina quando ele desliga. */
 import { ouve, emite } from '../nucleo/eventos.js';
-import { aj, ler, guardar, apagar } from '../nucleo/armazem.js';
+import { aj, ler, guardar, apagar, MODELO, F30 } from '../nucleo/armazem.js';
 import { le, ligado, ehDemo, con } from '../nucleo/estado.js';
-import { vazao, acertoAtual, somaKm, somaLitros, odometro } from './motor.js';
-import { Medidor, novaEco } from './economia.js';
+import { vazao, partEtanol, acertoAtual, somaKm, somaLitros, odometro } from './motor.js';
+import { Medidor, novaEco, energia } from './economia.js';
 import { fala } from '../nucleo/voz.js';
 import { falado, milhar } from '../nucleo/util.js';
 
@@ -34,6 +34,8 @@ const nova = () => ({
   wm: null,
   bt: [0, 0],
   ln: [0, 0, 0],
+  /* maior pressão do turbo com o pé no fundo, em bar */
+  pb: null,
 });
 export let atual = null;
 /* A viagem em andamento é guardada de tempos em tempos: fechar o app ou travar o celular não a perde. */
@@ -116,6 +118,7 @@ ouve('quarto', t => {
     if (v <= 2) a.lpar += q * dt;
   }
   if (!medidor || medidor.ec !== a.ec) medidor = new Medidor(a.ec, () => aoFrear());
+  if (F30) energia(partEtanol());
   medidor.passo({ t: t / 1000, dt, v, r, acel: le('acel'), q, agua: le('agua'), massa: aj.massa || 1530 });
   if (a.frio == null && le('agua') != null) a.frio = (a.a0 = le('agua')) < 50;
   vigia(a, dt, r, v);
@@ -133,13 +136,15 @@ ouve('quarto', t => {
     }
   if (r < 300) {
     parado += dt;
-    if (parado > 8) termina();
+    if (parado > MODELO.parado) termina();
   } else parado = 0;
 });
 /** O que cada viagem deixa para comparar com as outras. Só conta em situações parecidas, senão compara trânsito com estrada. */
 function vigia(a, dt, r, v) {
   const ag = le('agua'),
-    b = le('bat');
+    b = le('bat'),
+    tb = le('turbo');
+  if (F30 && tb != null && r > 2000 && (le('acel') ?? 0) > 80) a.pb = Math.max(a.pb ?? tb, tb);
   if (ag != null) {
     a.wm = Math.max(a.wm ?? ag, ag);
     if (ag >= 80) a.qt += dt;
@@ -212,6 +217,7 @@ function resume(a) {
     bt: bt[1] > 60 ? casas(bt[0] / bt[1], 2) : null,
     lr: casas(lr, 0),
     ld: lr == null ? null : casas(Math.sqrt(Math.max(0, ln[1] / ln[2] - lr * lr)), 1),
+    pb: casas(a.pb ?? null, 2),
     avisos: a.avisos,
     uso: a.uso,
     ec: a.ec && Object.fromEntries(Object.entries(a.ec).map(([k, x]) => [k, +x.toFixed(4)])),
@@ -296,8 +302,25 @@ export const apagaAbast = d =>
     ler('abast', []).filter(x => x.d !== d),
   );
 
+/* Quando a central informa o nível, ele manda na conta. A gasolina balança: vale a mediana de várias leituras. */
+let nivelLido = null,
+  nivs = [],
+  nivT = 0;
+ouve('dado', k => {
+  if (k !== 'nivel' || ehDemo() || con.fonte === 'replay') return;
+  nivs.push(le('nivel'));
+  if (nivs.length > 25) nivs.shift();
+  if (nivs.length >= 3) nivelLido = [...nivs].sort((a, b) => a - b)[nivs.length >> 1];
+});
+function guardaNivel() {
+  if (Date.now() - nivT < 60000) return;
+  nivT = Date.now();
+  guardar('tanqueReal', { d: nivT, l: ((aj.tanque || 63) * nivelLido) / 100, ...ponto() });
+}
+
 /** Tanque, autonomia e gastos do mês. */
 export function bordo() {
+  if (nivelLido != null) guardaNivel();
   const tq = aj.tanque || 63,
     ab = [...ler('abast', [])].sort((a, b) => a.d - b.d),
     vs = ler('viagens', []),

@@ -1,8 +1,10 @@
 /* Funciona sem internet. Os arquivos do app vêm do aparelho na hora; a versão nova baixa por trás e entra quando a pessoa aceita. */
 const VERSAO = '__MONTAGEM__',
-  APP = 'azure-app-' + VERSAO,
-  ARTE = 'azure-arte-1',
-  MAPA = 'azure-mapa-2';
+  /* o Azure e o Azure F30 moram no mesmo endereço e dividem este depósito: cada um só mexe no que é seu */
+  PRE = '__PRE__',
+  APP = PRE + 'app-' + VERSAO,
+  ARTE = PRE + 'arte-1',
+  MAPA = PRE + 'mapa-2';
 const BASE = __ARQUIVOS__;
 self.addEventListener('install', e =>
   e.waitUntil(caches.open(APP).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' }))))),
@@ -15,7 +17,7 @@ self.addEventListener('activate', e =>
   e.waitUntil(
     caches
       .keys()
-      .then(ks => Promise.all(ks.filter(k => ![APP, ARTE, MAPA].includes(k)).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k.startsWith(PRE) && ![APP, ARTE, MAPA].includes(k)).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   ),
 );
@@ -45,6 +47,7 @@ self.addEventListener('fetch', e => {
   const raiz = new URL('./', self.registration.scope).pathname;
   if (!u.pathname.startsWith(raiz)) return;
   const p = u.pathname.slice(raiz.length);
+  if (p.startsWith('f30/')) return;
   if (p.startsWith('classico')) {
     e.respondWith(
       fetch(r)

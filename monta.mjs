@@ -4,12 +4,27 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const VERSAO = JSON.parse(readFileSync('package.json', 'utf8')).version.replace(/\.0$/, ''),
-  S = 'site',
-  rapido = process.argv.includes('--teste');
-rmSync(S, { recursive: true, force: true });
-mkdirSync(S);
+const rapido = process.argv.includes('--teste'),
+  PACOTE = JSON.parse(readFileSync('package.json', 'utf8')),
+  /* dois aplicativos do mesmo código. O da F30 fica numa pasta dentro do site do outro */
+  APPS = [
+    { carro: 'e46', S: 'site', nome: 'Azure', desc: 'Painel OBD2 da BMW E46', pre: 'azure-', versao: PACOTE.version, icones: '.' },
+    {
+      carro: 'f30',
+      S: 'site/f30',
+      nome: 'Azure F30',
+      desc: 'Painel OBD2 da BMW F30 2.0 turbo',
+      pre: 'azuref30-',
+      versao: PACOTE.versaoF30,
+      icones: 'f30',
+    },
+  ];
+rmSync('site', { recursive: true, force: true });
+for (const A of APPS) await montaApp(A);
 
+async function montaApp({ carro, S, nome, desc, pre, versao, icones }) {
+const VERSAO = versao.replace(/\.0$/, '');
+mkdirSync(S, { recursive: true });
 const monta = def =>
   build({
     entryPoints: ['src/main.js'],
@@ -17,7 +32,7 @@ const monta = def =>
     format: 'iife',
     target: ['safari15', 'chrome100'],
     minify: !rapido,
-    define: def,
+    define: { ...def, __CARRO__: JSON.stringify(carro) },
     write: false,
     legalComments: 'none',
   }).then(r => r.outputFiles[0].text);
@@ -42,7 +57,7 @@ writeFileSync(
   await monta({ __VERSAO__: JSON.stringify(VERSAO), __MONTAGEM__: JSON.stringify(id), __TESTE__: String(rapido) }),
 );
 writeFileSync(join(S, 'app.css'), css);
-writeFileSync(join(S, 'index.html'), readFileSync('src/index.html', 'utf8').replaceAll('__MONTAGEM__', id));
+writeFileSync(join(S, 'index.html'), readFileSync('src/index.html', 'utf8').replaceAll('__MONTAGEM__', id).replaceAll('__NOME__', nome).replaceAll('__DESC__', desc));
 
 const FONTES = ['b612-latin-400-normal.woff2', 'b612-latin-700-normal.woff2'],
   ICONES = ['icone-180.png', 'icone-192.png', 'icone-512.png'];
@@ -56,15 +71,15 @@ const lista = [
 ];
 writeFileSync(
   join(S, 'sw.js'),
-  readFileSync('src/sw.js', 'utf8').replace('__MONTAGEM__', id).replace('__ARQUIVOS__', JSON.stringify(lista)),
+  readFileSync('src/sw.js', 'utf8').replace('__MONTAGEM__', id).replace('__PRE__', pre).replace('__ARQUIVOS__', JSON.stringify(lista)),
 );
 writeFileSync(
   join(S, 'manifest.webmanifest'),
   JSON.stringify(
     {
-      name: 'Azure',
-      short_name: 'Azure',
-      description: 'Painel OBD2 da BMW E46',
+      name: nome,
+      short_name: nome,
+      description: desc,
       lang: 'pt-BR',
       id: './',
       start_url: './',
@@ -84,11 +99,12 @@ writeFileSync(
     1,
   ),
 );
-for (const i of ICONES) cpSync(i, join(S, i));
+for (const i of ICONES) cpSync(join(icones, i), join(S, i));
 /* fontes/ e skins/ inteiras: a versão anterior, em classico/, também usa */
-for (const d of ['fontes', 'skins', 'classico']) if (existsSync(d)) cpSync(d, join(S, d), { recursive: true });
-writeFileSync(join(S, '.nojekyll'), '');
+for (const d of carro === 'e46' ? ['fontes', 'skins', 'classico'] : ['fontes', 'skins']) if (existsSync(d)) cpSync(d, join(S, d), { recursive: true });
+if (carro === 'e46') writeFileSync(join(S, '.nojekyll'), '');
 const kb = n => Math.round(n / 1024) + ' KB';
 console.log(
-  `Azure ${VERSAO}, montagem ${id}: app.js ${kb(readFileSync(join(S, 'app.js')).length)}, app.css ${kb(css.length)}, ${readdirSync(join(S, 'skins')).length} imagens`,
+  `${nome} ${VERSAO}, montagem ${id}: app.js ${kb(readFileSync(join(S, 'app.js')).length)}, app.css ${kb(css.length)}, ${readdirSync(join(S, 'skins')).length} imagens`,
 );
+}

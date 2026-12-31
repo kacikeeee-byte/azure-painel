@@ -23,7 +23,67 @@ export function vgate(S) {
     codigos: S.codigos || ['01 74'],
     acel: 13,
   });
+  /* F30: rede CAN. No endereço geral o câmbio responde antes do motor; no 7E0, só o motor */
+  const f30 = c => {
+    if (c === 'ATDPN') return 'A6';
+    if (c === 'ATZ') V.para = '7DF';
+    if (c.startsWith('ATSH')) V.para = c.slice(4);
+    if (c === 'ATI' || c === 'ATZ') return 'ELM327 v2.2';
+    if (c === 'ATRV') return (V.bat ?? 13.4).toFixed(1) + 'V';
+    if (c.startsWith('AT')) return 'OK';
+    if (V.S.ign === false) return 'CAN ERROR';
+    const x = (n, k) => h(n, k).replace(/ /g, ''),
+      corta = t => {
+        const n = t.length / 2;
+        if (n <= 7) return t;
+        const L = [n.toString(16).toUpperCase().padStart(3, '0'), '0:' + t.slice(0, 12)];
+        for (let i = 12, j = 1; i < t.length; i += 14, j++) L.push((j % 16).toString(16).toUpperCase() + ':' + t.slice(i, i + 14).padEnd(14, 'A'));
+        return L.join('\r');
+      };
+    if (V.para === '7E1') return c === '03' ? (V.cambio ? '4301' + V.cambio : '4300') : c === '04' ? ((V.cambio = ''), '44') : 'NO DATA';
+    const cods = V.codigos.map(q => q.replace(/ /g, ''));
+    if (c === '03') return corta('43' + x(cods.length, 1) + cods.join(''));
+    if (c === '07') return '4700';
+    if (c === '04') {
+      V.codigos = [];
+      return '44';
+    }
+    const I = {
+      '00': 'BE3FA813',
+      20: V.S.pobre ? '00000000' : '2002A001',
+      40: '40800015',
+      60: '60000000',
+      '01': x((V.codigos.length ? 128 : 0) + V.codigos.length, 1) + '076504',
+      '0C': x(V.r * 4, 2),
+      '0D': x(V.v, 1),
+      '05': x(V.agua + 40, 1),
+      '0F': '50',
+      '04': '40',
+      '0B': x(V.map ?? 92, 1),
+      '0E': '94',
+      11: 'D8',
+      '06': '80',
+      '07': '83',
+      10: x((V.maf || 4) * 100, 2),
+      23: '0320',
+      '2F': x(127.5, 1),
+      33: '5C',
+      42: '3458',
+      49: x((V.acel ?? 0) * 2.55, 1),
+      '5C': x((V.oleo ?? 95) + 40, 1),
+      '5E': x((V.lh ?? 1) * 20, 2),
+      62: x(125 + (V.tq ?? 10), 1),
+      63: '010E',
+    };
+    if (!c.startsWith('01')) return 'NO DATA';
+    const P = c.slice(2).match(/../g) || [];
+    if (V.para !== '7E0' && c === '0100') return '410098180001\r4100' + I['00'];
+    if (P.length > 1 && V.S.semLote) return 'NO DATA';
+    const t = P.filter(p => I[p]).map(p => p + I[p]).join('');
+    return t ? corta('41' + t) : 'NO DATA';
+  };
   const resp = c => {
+    if (V.S.f30) return f30(c);
     if (c === 'ATI' || c === 'ATZ') return 'ELM327 v2.2';
     if (c === 'ATRV') return (V.bat ?? (V.r > 300 ? 14.1 : 12.4)).toFixed(1) + 'V';
     if (c.startsWith('AT')) return 'OK';

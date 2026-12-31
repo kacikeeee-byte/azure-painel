@@ -5,8 +5,12 @@ import {
   aj,
   salvaAj,
   ler,
+  guardar,
   PERFIL,
   EH_E46,
+  DE_FABRICA,
+  F30,
+  MODELO,
   carros,
   trocaCarro,
   criaCarro,
@@ -69,7 +73,7 @@ tela('ajustes', {
       linha({ t: 'Modos do painel', v: (MODOS.find(m => m[0] === aj.modo) || MODOS[0])[1], ir: 'ajustes/modos' }),
       linha({ t: 'Aparência', v: TEMAS[tema().id].n, ir: 'ajustes/aparencia' }),
       linha({ t: 'Avisos, voz e troca de marcha', ir: 'ajustes/avisos' }),
-      linha({ t: 'Carro e combustível', v: EH_E46 ? 'BMW E46' : esc(PERFIL), ir: 'ajustes/carro' }),
+      linha({ t: 'Carro e combustível', v: EH_E46 ? 'BMW E46' : F30 ? MODELO.motores[aj.motor].n.split(',')[0] : esc(PERFIL), ir: 'ajustes/carro' }),
       linha({ t: 'Dados e cópia de segurança', ir: 'ajustes/dados' }),
       EH_IOS ? linha({ t: 'Ícone na tela de início', ir: 'ajustes/icone' }) : '',
       linha({ t: 'Sobre', v: versaoPronta() ? 'atualização pronta' : __VERSAO__, ir: 'ajustes/sobre' }),
@@ -406,7 +410,7 @@ tela('ajustes/avisos', {
   titulo: 'Avisos',
   html: () => `${lista([chave('voz', 'Voz', 'Fala os avisos e guia os testes'), chave('sons', 'Bipes', 'Na troca de marcha e nos avisos'), chave('avCod', 'Código de falha novo', 'Pergunta à central a cada minuto e avisa'), chave('viaLim', 'Limite da via e radares', 'Pelo mapa aberto do OpenStreetMap, com a página Mapa aberta ou rota ativa. Nem toda rua tem a informação.')])}<div class="bts">${botao('Testar som', 'testaSom', { tipo: 'txt' })}</div>
     ${secao('Luz de troca de marcha', `${opcoes('trocaModo', MODO)}<p class="ds" id="mdD">${MODO_D[aj.trocaModo]}</p>${lista([passo('giro', 'Rotação da luz', { min: 2000, max: 6500, de: 100, u: 'rpm', dica: 'Com o motor frio ela acende antes, para proteger' })])}`)}
-    ${secao('Limites', lista([passo('agua', 'Água quente', { min: 95, max: 125, de: 1, u: '°C' }), passo('bat', 'Bateria baixa com motor ligado', { min: 12, max: 13.6, de: 0.1, u: 'V', d: 1 })]), 'Mistura, alternador, termostato, óleo e marcha lenta são vigiados sozinhos, com os limites do motor.')}
+    ${secao('Limites', lista([passo('agua', 'Água quente', { min: 95, max: 125, de: 1, u: '°C' }), passo('bat', 'Bateria baixa com motor ligado', { min: F30 ? 11.8 : 12, max: 13.6, de: 0.1, u: 'V', d: 1 })]), 'Mistura, alternador, termostato, óleo e marcha lenta são vigiados sozinhos, com os limites do motor.')}
     ${secao('Seus avisos', `${aj.avisos.length ? lista(aj.avisos.map((a, i) => linha({ t: `${CANAIS[a.k] ? CANAIS[a.k].n : a.k} ${a.op === '>' ? 'acima de' : 'abaixo de'} ${fx(a.lim, CANAIS[a.k] ? CANAIS[a.k].d : 0)} ${CANAIS[a.k] ? CANAIS[a.k].u : ''}`, d: `Por ${a.s} ${a.s > 1 ? 'segundos' : 'segundo'}`, ac: 'tiraAviso', dado: String(i) }))) : '<p class="ds">Nenhum ainda.</p>'}<div class="bts">${botao('Novo aviso', 'novoAviso', { i: 'mais' })}</div>`)}`,
   depois: () =>
     ouve('ajustes', k => {
@@ -461,16 +465,30 @@ tela('ajustes/carro', {
       L = carros();
     return `${lista([linha({ t: 'Hodômetro', v: odometro() == null ? 'informar' : milhar(odometro()) + ' km', ac: 'mudaOdo' })])}
       ${secao(
-        'Gasolina que você usa',
+        F30 ? 'O que você põe no tanque' : 'Gasolina que você usa',
         opcoes(
           'comb',
           Object.entries(COMBUSTIVEL).map(([k, c]) => [k, c.n]),
         ),
-        'O etanol muda a conta do consumo. A comum tem 32% desde agosto de 2026; a premium, 25%.',
+        F30
+          ? 'Só vale se a central não informar os litros nem o etanol: nesse caso o app usa os números dela. A gasolina comum tem 32% de etanol; confira no manual ou na tampa do tanque se o seu carro é flex.'
+          : 'O etanol muda a conta do consumo. A comum tem 32% desde agosto de 2026; a premium, 25%.',
       )}
       ${secao('Medidas', lista([passo('tanque', 'Tanque', { min: 20, max: 120, u: 'litros' }), passo('massa', 'Peso com motorista', { min: 800, max: 2600, de: 10, u: 'kg', dica: 'Usado no dinamômetro' })]))}
       ${
-        EH_E46
+        F30
+          ? secao(
+              'Motor',
+              opcoes(
+                'motor',
+                Object.entries(MODELO.motores).map(([k, m]) => [k, m.n]),
+              ),
+              'Muda o ponto da luz de troca. Se o carro tem remap, faça o dinamômetro: a luz passa a usar a curva dele.',
+            )
+          : ''
+      }
+      ${
+        DE_FABRICA
           ? secao(
               'Câmbio',
               `<label class="cp"><span>Tipo</span><select id="cbT">${Object.entries(NOME_CAIXA)
@@ -479,7 +497,7 @@ tela('ajustes/carro', {
             )
           : secao('Câmbio', '')
       }<p class="ds">${ORIGEM[T.origem]}${T.origem === 'aprendida' ? (T.caixa ? `: ${NOME_CAIXA[T.caixa].toLowerCase()}, ${T.vistas} marchas vistas.` : '.') : ''}</p>${T.t.length ? lista(T.t.map((k, i) => (k ? linha({ t: `${i + 1}ª marcha`, v: fx(k, 1) + ' km/h por mil rpm' }) : ''))) : ''}<div class="bts">${T.origem === 'aprendida' ? botao('Aprender de novo', 'esqueceMarchas', { tipo: 'txt' }) : ''}</div>
-      ${secao('Carros', `${lista(L.map(n => linha({ t: esc(n === 'BMW E46' ? 'BMW E46 323i' : n), st: n === PERFIL ? 'ok' : '', v: n === PERFIL ? 'em uso' : '', ac: 'verCarro', dado: n })))}<div class="bts">${botao('Adicionar carro', 'novoCarro', { i: 'mais' })}</div>`, 'Cada carro guarda viagens, testes e ajustes separados.')}`;
+      ${F30 ? '' : secao('Carros', `${lista(L.map(n => linha({ t: esc(n === 'BMW E46' ? 'BMW E46 323i' : n), st: n === PERFIL ? 'ok' : '', v: n === PERFIL ? 'em uso' : '', ac: 'verCarro', dado: n })))}<div class="bts">${botao('Adicionar carro', 'novoCarro', { i: 'mais' })}</div>`, 'Cada carro guarda viagens, testes e ajustes separados.')}`;
   },
   depois: () => {
     const s = $('#cbT');
@@ -558,7 +576,7 @@ tela('ajustes/dados', {
 async function confereBackup(txt) {
   lido = leBackup(txt);
   if (!lido) {
-    diz('Isto não é uma cópia do Azure.', 5000);
+    diz(`Isto não é uma cópia do ${MODELO.nome}.`, 5000);
     return;
   }
   const n = Object.keys(lido.dados).length;
@@ -577,13 +595,13 @@ async function confereBackup(txt) {
 acao({
   async fazBackup() {
     const r = await enviaArquivo(
-      `azure-copia-${new Date().toISOString().slice(0, 10)}.json`,
+      `${F30 ? 'azure-f30' : 'azure'}-copia-${new Date().toISOString().slice(0, 10)}.json`,
       backup(),
       'application/json',
       'Cópia do Azure',
     );
     if (r !== 'cancelado') {
-      localStorage.setItem('azp_ultBackup', JSON.stringify(Date.now()));
+      guardar('ultBackup', Date.now());
       abre();
     }
   },
@@ -623,7 +641,7 @@ acao({
 tela('ajustes/sobre', {
   titulo: 'Sobre',
   html: () =>
-    `<div class="heroi"><h2>Azure ${__VERSAO__}</h2><p>Painel e diagnóstico para a BMW E46 323i com central MS42. Montagem ${__MONTAGEM__}.</p></div><div class="bts">${versaoPronta() ? botao('Atualizar agora', 'atualiza', { tipo: 'pri' }) : botao('Procurar atualização', 'procura')}</div>${secao('', lista([`<a class="ln" href="classico/"><span class="lt"><b>Abrir a versão anterior</b><small>A de 29/12, com os mesmos dados. Para voltar, use o botão de voltar do navegador.</small></span>${icone('segue', 'sg')}</a>`, linha({ t: 'Ver a demonstração', d: 'Carro simulado, para conhecer as telas', ac: 'vaiDemo' })]))}${secao('Créditos', '<p class="ds">Letra B612, da Airbus, licença OFL. Mapas e ruas © colaboradores do OpenStreetMap; rotas pelo OSRM, buscas pelo Nominatim e limites pela Overpass API.</p>')}<p class="ds">As leituras ajudam a entender o carro, mas não substituem o scanner da oficina. Use o celular no suporte e olhe a rua.</p>`,
+    `<div class="heroi"><h2>${MODELO.nome} ${__VERSAO__}</h2><p>Painel e diagnóstico para a ${F30 ? MODELO.resumo : 'BMW E46 323i com central MS42'}.${F30 ? ' Só leitura: nada é gravado no carro, a não ser apagar códigos quando você pede.' : ''} Montagem ${__MONTAGEM__}.</p></div><div class="bts">${versaoPronta() ? botao('Atualizar agora', 'atualiza', { tipo: 'pri' }) : botao('Procurar atualização', 'procura')}</div>${secao('', lista([F30 ? '' : `<a class="ln" href="classico/"><span class="lt"><b>Abrir a versão anterior</b><small>A de 29/12, com os mesmos dados. Para voltar, use o botão de voltar do navegador.</small></span>${icone('segue', 'sg')}</a>`, linha({ t: 'Ver a demonstração', d: 'Carro simulado, para conhecer as telas', ac: 'vaiDemo' })]))}${secao('Créditos', '<p class="ds">Letra B612, da Airbus, licença OFL. Mapas e ruas © colaboradores do OpenStreetMap; rotas pelo OSRM, buscas pelo Nominatim e limites pela Overpass API.</p>')}<p class="ds">As leituras ajudam a entender o carro, mas não substituem o scanner da oficina. Use o celular no suporte e olhe a rua.</p>`,
 });
 acao({
   async procura(e) {
