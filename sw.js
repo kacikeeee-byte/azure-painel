@@ -1,9 +1,11 @@
 /* Funciona sem internet. Os arquivos do app vêm do aparelho na hora; a versão nova baixa por trás e entra quando a pessoa aceita. */
-const VERSAO = 'c7ae2f19',
-  APP = 'azure-app-' + VERSAO,
-  ARTE = 'azure-arte-1',
-  MAPA = 'azure-mapa-2';
-const BASE = ["./index.html","./app.js?v=c7ae2f19","./app.css?v=c7ae2f19","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./fontes/b612-latin-400-normal.woff2","./fontes/b612-latin-700-normal.woff2"];
+const VERSAO = '1d74d098',
+  /* o Azure e o Azure F30 moram no mesmo endereço e dividem este depósito: cada um só mexe no que é seu */
+  PRE = 'azure-',
+  APP = PRE + 'app-' + VERSAO,
+  ARTE = PRE + 'arte-1',
+  MAPA = PRE + 'mapa-2';
+const BASE = ["./index.html","./app.js?v=1d74d098","./app.css?v=1d74d098","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./fontes/b612-latin-400-normal.woff2","./fontes/b612-latin-700-normal.woff2"];
 self.addEventListener('install', e =>
   e.waitUntil(caches.open(APP).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' }))))),
 );
@@ -15,7 +17,7 @@ self.addEventListener('activate', e =>
   e.waitUntil(
     caches
       .keys()
-      .then(ks => Promise.all(ks.filter(k => ![APP, ARTE, MAPA].includes(k)).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k.startsWith(PRE) && ![APP, ARTE, MAPA].includes(k)).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   ),
 );
@@ -45,6 +47,7 @@ self.addEventListener('fetch', e => {
   const raiz = new URL('./', self.registration.scope).pathname;
   if (!u.pathname.startsWith(raiz)) return;
   const p = u.pathname.slice(raiz.length);
+  if (p.startsWith('f30/')) return;
   if (p.startsWith('classico')) {
     e.respondWith(
       fetch(r)

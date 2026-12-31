@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>Azure F30</title>
+    <meta name="description" content="Painel OBD2 da BMW F30 2.0 turbo" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Azure F30" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icone-192.png" />
+    <link rel="apple-touch-icon" href="icone-180.png" />
+    <link rel="preload" href="fontes/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="app.css?v=63ddac7e" />
+  </head>
+  <body>
+    <div id="app">
+      <nav id="abas" aria-label="Seções"></nav>
+      <div id="meio">
+        <main id="tela"></main>
+        <div id="faixa" role="alert" hidden></div>
+      </div>
+    </div>
+    <div id="cheia" hidden></div>
+    <div id="folha" inert><div id="folhaC" class="fc" role="dialog" aria-modal="true"></div></div>
+    <div id="diz" role="status" aria-live="polite"></div>
+    <div id="noite" aria-hidden="true"></div>
+    <noscript>O Azure F30 precisa de JavaScript.</noscript>
+    <script src="app.js?v=63ddac7e"></script>
+  </body>
+</html>
