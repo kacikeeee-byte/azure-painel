@@ -72,3 +72,22 @@ Abertura animada, temas anos 80 / LCD / âmbar, fundos de carbono/couro/alumíni
 - **Nota de economia** (`src/carro/economia.js`). Litros que dava para poupar, por motivo: freada (5 km/h por segundo ou mais), parado além de 30 s, acima de 110 km/h, giro alto com pé leve, pé no fundo. É física com a massa do carro, não comparação com outros motoristas.
 - **VANOS** (`enchimento()` em `src/carro/testes.js`). Ar por volta entre 2.000 e 2.750 rpm sobre 3.250 a 4.250 rpm, pé no fundo. Vedação gasta não segura a posição em baixa e o ar salta perto de 3.000. Os cortes (86% e 78%) são estimativas e ainda precisam de um carro de verdade.
 - **Coluna central.** A folga em tela larga passou dos blocos para a página: margem própria de um bloco tirava ele do alinhamento.
+
+## 3.0 (31/12/2026)
+
+Pedido do dono: uma especificação inteira do Azure (design esportivo, modos, medições, Azure Guardian), com três regras que mandam em tudo: não inventar dados, sensores, UUIDs nem comandos; não apresentar hipótese como diagnóstico; não alterar a ECU por conta própria.
+
+- **Modos** (`src/telas/painel/index.js`). `aj.modo` substitui página, estilo, modo silencioso e HUD, que eram quatro ajustes em lugares diferentes. `modoDe()` converte os ajustes antigos e os painéis salvos. Sport (`sport.js`) põe os 6.000 rpm às 12 horas; Race (`race.js`) só liga voltas e força G enquanto está na tela; Custom (`custom.js`, `src/telas/montar.js`) encaixa as peças sozinho e escolhe o número de colunas que deixa tudo maior.
+- **Acabamentos.** Texturas geradas por código (`ferramentas/acabamentos`), sem foto nem marca de ninguém. O desenho do tema entra por cima com `mix-blend-mode: screen`.
+- **Origem de cada número** (`src/carro/origem.js`). Real, calculado, estimado, simulado ou indisponível, com o motivo. A pressão do coletor é estimada pelo ar que entra: a MS42 não informa.
+- **Câmbio automático.** O conversor deixa a rotação até 20% acima da marcha engatada. Parado, P, N e D são iguais para quem lê só rotação e velocidade: o app mostra um traço em vez de adivinhar. O dinamômetro usa a velocidade, e não a rotação, e supõe 20% de perda.
+- **Medições.** A velocidade chega em números inteiros, umas cinco vezes por segundo. `margem()` calcula o erro de cada medição pela aceleração e pelo intervalo; em 1.500 arrancadas simuladas o tempo certo caiu dentro dela em 98%. Voltas: o instante da passagem é calculado entre duas posições do GPS (`cruzou()`), e o erro de 95% das voltas a 100 km/h caiu de 0,8 para 0,2 s.
+- **Azure Guardian** (`src/carro/guardian.js`). Compara o carro com ele mesmo. Inclinação de Theil-Sen (mediana entre pares, uma viagem estranha não a move) e teste de Mann-Kendall com corte de 2,3 desvios, mais uma mudança mínima que importe para cada assunto. Com ruído típico, menos de 1% de alarme falso por conferência. Um aviso por viagem, sem som, e o mesmo assunto só volta em 14 dias. Rodando, `costAgua` e `costTensao` avisam antes do limite fixo quando a leitura fica longe do costume.
+- **Textos.** Tudo que afirmava defeito passou a dizer "pode ser", e o teste de unidade confere os do Guardian.
+- **Calor.** `folego` mede o tempo entre quadros: 6 segundos abaixo de 40 por segundo e o painel passa a 30, sem sombras, por 10 minutos.
+
+### Falhas achadas pelos testes antes de publicar
+- A classe `.lz` já era a das luzes de troca: o quadro do Guardian com o mesmo nome desmontou o Digital e o Focus e cobriu o botão de conectar. Agora há um teste que confere o botão em todos os modos.
+- Duas telas registraram a ação `verMed` e a segunda calou a primeira. `acao()` e `tela()` passaram a acusar nome repetido.
+- No Safari um `canvas` dentro de uma grade impõe a própria altura à linha: a faixa de giro do Race cobria a tela inteira. O canvas agora fica solto dentro de uma moldura.
+- Sem o sensor de movimento, o Race mostrava 0,00 g de curva, que era um número inventado.

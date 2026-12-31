@@ -1,6 +1,6 @@
 # Azure
 
-Painel e diagnóstico OBD2 para a BMW E46 323i 2001 (motor M52TU, central Siemens MS42). Funciona no navegador, sem instalar nada e sem servidor: os dados ficam só no aparelho.
+Painel e diagnóstico OBD2 para a BMW E46 323i 2000 (motor M52TUB25, câmbio automático, central Siemens MS42). Funciona no navegador, sem instalar nada e sem servidor: os dados ficam só no aparelho.
 
 - App: https://kacikeeee-byte.github.io/azure-painel/
 - Versão anterior (29/12/2026): https://kacikeeee-byte.github.io/azure-painel/classico/
@@ -18,11 +18,11 @@ Android e computador: Chrome ou Edge. No computador também funciona o **cabo K+
 
 | Aba | Conteúdo |
 |---|---|
-| Painel | Relógios (Clássico, Arcos, Lâminas), Digital, Foco e Mapa, com o consumo médio. Deslize para trocar; toque num relógio ou num canto para ver o gráfico e mudar a leitura. A lua liga o modo silencioso |
-| Carro | Autonomia com os litros lidos no painel do carro, consumo com medição que zera, viagens com mapa, nota de economia e imagem para compartilhar, abastecimentos, manutenção por quilômetros, gasolina e tempo, bateria parada |
-| Diagnóstico | Nota do motor, códigos com explicação, leituras contra o normal, testes guiados (inclusive o VANOS e se o Vgate lê o nível do tanque), gravações, cabo, relatório para o mecânico |
-| Desempenho | 0 a 100, 60 a 120, 100 a 0, 402 m, dinamômetro, voltas, força G |
-| Ajustes | Conexão, 16 temas com cor e ponteiro à escolha, painéis salvos, avisos, câmbio e combustível, cópia dos dados |
+| Painel | Nove modos: Classic, Sport, Race, Digital, Night, Focus, HUD, Custom e Mapa. Deslize ou use a faixa de baixo para trocar; toque numa leitura para ver o gráfico, de onde o número vem e colocar outra no lugar |
+| Carro | Autonomia com os litros lidos no painel do carro, consumo com medição que zera, viagens com mapa, nota de economia e comparação com o costume do carro, abastecimentos, manutenção por quilômetros, gasolina e tempo, bateria parada |
+| Diagnóstico | Azure Guardian, códigos com explicação, leituras contra o normal, testes guiados (inclusive o VANOS e se o Vgate lê o nível do tanque), gravações com comparação de duas, cabo, relatório para o mecânico |
+| Desempenho | 0 a 100, 60 a 120, 100 a 200, 100 a 0 e 402 m com margem de erro e curva contra a melhor, dinamômetro, voltas, força G |
+| Ajustes | Conexão, modos, 16 temas com cor e ponteiro à escolha, 9 acabamentos, painéis salvos, avisos, câmbio e combustível, cópia dos dados |
 
 No conta-giros, os segmentos vermelhos descem até 4.500 rpm com o motor frio e vão apagando conforme a água esquenta.
 
@@ -30,7 +30,13 @@ No conta-giros, os segmentos vermelhos descem até 4.500 rpm com o motor frio e 
 
 **Avisos.** Quando algo sai do normal aparece uma faixa grande com o que fazer, em qualquer aba. O app guarda sozinho os 3 minutos antes e o minuto depois, em Diagnóstico, Gravações (as 12 mais recentes). Código de falha novo é avisado sozinho: o app confere a contagem da central a cada minuto.
 
-**Modo silencioso.** Com o carro conectado, toque na lua no alto do painel: fica só a velocidade. Cada relógio volta sozinho quando a leitura dele sai do normal, e o conta-giros volta em giro alto. Um toque na tela mostra tudo por alguns segundos.
+**Modos.** Mudam só o que aparece na tela; nenhum mexe no carro. Classic tem relógios de ponteiro. Sport põe o conta-giros no centro, com luzes de troca. Race mostra faixa de giro, marcha, volta ou força G e o traço dos últimos 20 segundos. Digital tem Arcos, Lâminas e blocos de números. Night deixa só a velocidade acesa: cada relógio volta sozinho quando a leitura sai do normal, e um toque mostra tudo. Focus tem três números grandes e HUD espelha para o para-brisa. Custom é montado em Ajustes, Modos do painel.
+
+**Azure Guardian.** Em Diagnóstico. Um quadro com nove luzes diz como o carro está agora. Cada viagem deixa um número por assunto (água, tensão, lenta, mistura, aquecimento), e com seis viagens ele começa a comparar o carro com ele mesmo: avisa o que está subindo ou caindo e guarda o histórico de avisos. O que ele sugere é hipótese, não diagnóstico.
+
+**De onde vem cada número.** Toda leitura diz se é real, calculada, estimada, simulada ou indisponível, e por quê. Está em Diagnóstico, Leituras e na folha que abre ao tocar num relógio.
+
+**Bateria e calor.** Se o celular não segura 40 quadros por segundo, o painel passa a 30 e tira as sombras sozinho. Dá para deixar sempre assim em Ajustes, Aparência.
 
 **Tanque.** A central do motor não informa o nível, mas o painel da E46 mostra os litros num menu escondido. Em Carro, Ler tanque no painel, o passo a passo e o campo para digitar o número.
 
@@ -39,7 +45,9 @@ No conta-giros, os segmentos vermelhos descem até 4.500 rpm com o motor frio e 
 ## Limites
 
 - O que o carro informa pelo OBD2 é pouco e lento (cerca de 10 leituras por segundo no ISO 9141). Óleo, saída do radiador e tempo de injeção só pelo cabo.
-- Consumo, potência e autonomia são estimativas. O relatório ajuda, mas não substitui o scanner da oficina.
+- Consumo, potência, autonomia e pressão do coletor são contas do app. O relatório ajuda, mas não substitui o scanner da oficina.
+- O app só lê. A única coisa que ele muda na central é apagar os códigos de falha, quando você pede e confirma.
+- Câmbio automático: a marcha sai da rotação e da velocidade. Parado não dá para saber se está em P, N ou D, e o app não mostra nada.
 - Nas leituras pelo cabo, a fórmula do avanço de ignição ainda falta ser confirmada com o **Teste no carro**.
 
 ## Para mexer no código
@@ -56,7 +64,8 @@ npm run tela         # testes no navegador, com Vgate e cabo simulados (precisa 
 - `src/telas`: interface; `src/telas/painel` são os relógios
 - `classico/`: a versão anterior, num arquivo só
 - `ferramentas/skins.py`: prepara as imagens de um tema novo
+- `ferramentas/acabamentos/gera.py`: desenha os acabamentos dos relógios (fibra de carbono, metais, laca)
 - `ferramentas/publica.sh`: monta e envia para o ramo `gh-pages`, que é o que fica no ar
-- `docs/PLANO-V2.md`: decisões do redesenho e falhas corrigidas
+- `docs/PLANO-V2.md`: decisões do redesenho, de cada versão, e falhas corrigidas
 
 Letra B612 (licença em `fontes/B612-LICENCA.txt`). Mapas © colaboradores do OpenStreetMap.

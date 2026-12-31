@@ -24,6 +24,9 @@ export const CANAIS = {
   med: { n: 'Consumo médio', c: 'Média', u: 'km/l', min: 0, max: 20, d: 1, i: 'bomba' },
   cons: { n: 'Consumo imediato', c: 'Imediato', u: 'km/l', min: 0, max: 30, d: 1, i: 'bomba' },
   lh: { n: 'Consumo por hora', c: 'Por hora', u: 'l/h', min: 0, max: 40, d: 1, i: 'bomba' },
+  map: { n: 'Pressão do coletor', c: 'Coletor', u: 'kPa', min: 0, max: 110, d: 0, i: 'ar' },
+  /* só aparece em carro que informa a pressão do coletor e passa da pressão do ambiente */
+  turbo: { n: 'Pressão do turbo', c: 'Turbo', u: 'bar', min: -1, max: 2, d: 2, i: 'ar', raro: 1 },
   pot: { n: 'Potência estimada', c: 'Potência', u: 'cv', min: 0, max: 220, d: 0, i: 'carga' },
   stft1: {
     n: 'Correção curta, banco 1',

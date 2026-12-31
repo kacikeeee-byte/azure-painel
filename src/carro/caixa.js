@@ -11,7 +11,7 @@ const ANTES = 180,
   GUARDA = 12 /* as mais antigas saem; as que você gravou nunca são apagadas */,
   VALE = 12; /* segundos em que uma leitura ainda descreve o momento: a mais lenta vem a cada 7 */
 /* avisos sem um "momento": motor desligado ou conclusão de várias viagens */
-const SEM_MOMENTO = /^(batrep|termo|sonda\d|cat\d)$/;
+const SEM_MOMENTO = /^(batrep|termo|sonda\d|cat\d|tend_.+)$/;
 
 /** Linhas de meio em meio segundo a partir da memória das leituras. `h`: { canal: [[ms, valor], …] }. */
 export function linhasDe(h, ini, fim, ks = KS) {

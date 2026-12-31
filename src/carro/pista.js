@@ -3,7 +3,7 @@ import { ouve, emite } from '../nucleo/eventos.js';
 import { ler, guardar } from '../nucleo/armazem.js';
 import { le, ehDemo } from '../nucleo/estado.js';
 import { fala, bip } from '../nucleo/voz.js';
-import { distancia, falado } from '../nucleo/util.js';
+import { falado } from '../nucleo/util.js';
 import { gps } from './gps.js';
 
 export const vt = {
@@ -39,19 +39,40 @@ const falaTempo = t => {
   const m = Math.floor(t / 60);
   return (m ? m + (m > 1 ? ' minutos ' : ' minuto ') : '') + falado(t % 60) + ' segundos';
 };
+/** Onde o carro está em relação à linha: metros à frente dela e metros para o lado. */
+export function daLinha(p, L = vt.linha) {
+  const r = Math.PI / 180,
+    h = L.h * r,
+    n = (p[0] - L.p[0]) * 111320,
+    e = (p[1] - L.p[1]) * 111320 * Math.cos(L.p[0] * r);
+  return { f: n * Math.cos(h) + e * Math.sin(h), l: e * Math.cos(h) - n * Math.sin(h) };
+}
+/** Instante da passagem entre duas posições { f, l, t }, ou null se não cruzou. O GPS do celular manda uma posição por
+    segundo: a 100 km/h são 28 metros entre uma e outra, e sem esta conta a volta erraria até um segundo inteiro. */
+export function cruzou(a, b, largura = 25) {
+  if (!a || a.f >= 0 || b.f < 0 || b.f - a.f > 200 || b.t - a.t > 4000) return null;
+  const k = -a.f / (b.f - a.f);
+  return Math.abs(a.l + (b.l - a.l) * k) <= largura ? a.t + (b.t - a.t) * k : null;
+}
+let antL = null;
 ouve('gps', g => {
-  if (!vt.on || !vt.linha || !g.pos) return;
+  if (!vt.on || !vt.linha || !g.pos) {
+    antL = null;
+    return;
+  }
   const n = performance.now(),
-    d = distancia(g.pos, vt.linha.p),
+    q = { ...daLinha(g.pos), t: n },
     dh = Math.abs((((g.h ?? vt.linha.h) - vt.linha.h + 540) % 360) - 180);
   if (vt.ult && vt.t0) vt.dist += (((g.v || 0) / 3.6) * (n - vt.ult)) / 1000;
   vt.ult = n;
   if (vt.t0) vt.ref.push([vt.dist, (n - vt.t0) / 1000, g.pos[0], g.pos[1]]);
-  if (d > 45) vt.longe = true;
-  if (!vt.longe || d >= (ehDemo() ? 18 : 25) || dh >= 60) return;
+  if (Math.hypot(q.f, q.l) > 45) vt.longe = true;
+  const passou = vt.longe && dh < 60 ? cruzou(antL, q, ehDemo() ? 18 : 25) : null;
+  antL = q;
+  if (passou == null) return;
   vt.longe = false;
   if (vt.t0) {
-    const t = (n - vt.t0) / 1000;
+    const t = (passou - vt.t0) / 1000;
     if (t > 10) {
       vt.voltas.unshift(t);
       const rec = !vt.melhor || t < vt.melhor.t;
@@ -63,9 +84,9 @@ ouve('gps', g => {
       bip(rec ? 1568 : 988, 0.2);
     }
   }
-  vt.t0 = n;
-  vt.dist = 0;
-  vt.ref = [];
+  vt.t0 = passou;
+  vt.dist = q.f / 1000;
+  vt.ref = [[vt.dist, (n - passou) / 1000, g.pos[0], g.pos[1]]];
   emite('volta');
 });
 export const tempoVolta = () => (vt.t0 ? (performance.now() - vt.t0) / 1000 : null);
@@ -173,6 +194,8 @@ export function retomaG() {
     addEventListener('devicemotion', move);
   }
 }
+/** Curva só existe com os sensores do celular ligados. Frente e trás o app também tira da velocidade do carro. */
+export const temCurva = () => g.on || ehDemo();
 export function zeraG() {
   g.pk = { a: 0, f: 0, e: 0, d: 0 };
   g.tr = [];

@@ -4,6 +4,7 @@ import { ehDemo } from '../nucleo/estado.js';
 import { elmAtual, caboAtual, exclusivo, reg } from './conexao.js';
 import { bytes, linhas } from './elm.js';
 import { hexa } from './ds2.js';
+import { HISTORICO_SIM } from './simulador.js';
 
 const T = {
   P0100: 'Sensor de fluxo de ar (MAF): circuito',
@@ -50,9 +51,9 @@ const T = {
   P0411: 'Ar secundário: fluxo incorreto',
   P0412: 'Ar secundário: válvula',
   P0418: 'Ar secundário: relé da bomba',
-  P0420: 'Catalisador fraco, banco 1',
+  P0420: 'Eficiência do catalisador abaixo do limite, banco 1',
   P0421: 'Catalisador demora a aquecer, banco 1',
-  P0430: 'Catalisador fraco, banco 2',
+  P0430: 'Eficiência do catalisador abaixo do limite, banco 2',
   P0431: 'Catalisador demora a aquecer, banco 2',
   P0440: 'Vapores do tanque (EVAP): sistema',
   P0441: 'Vapores do tanque (EVAP): purga incorreta',
@@ -105,9 +106,12 @@ const D = [
     'O mais comum na E46 é ar falso: sanfona de admissão, mangueiras de vácuo e respiro do cárter (CCV). Depois, sensor MAF e pressão de combustível.',
   ],
   [/^P0(172|175)$|^P108[46]$/, 'Procure bico pingando, pressão de combustível alta ou MAF lendo a mais.'],
-  [/^P030[1-6]$/, 'Troque a bobina e a vela desse cilindro com as de outro. Se a falha mudar de lugar, achou a peça.'],
+  [
+    /^P030[1-6]$/,
+    'Troque a bobina e a vela desse cilindro com as de outro. Se a falha mudar de cilindro, a peça trocada é a principal suspeita.',
+  ],
   [/^P0300$/, 'Em vários cilindros ao mesmo tempo, comece por ar falso, combustível e velas.'],
-  [/^P0(125|128|116)$/, 'Quase sempre é o termostato travado aberto, comum na E46.'],
+  [/^P0(125|128|116)$/, 'Na E46 o mais comum é o termostato travado aberto. O teste do termostato ajuda a confirmar.'],
   [/^P0(420|430)$/, 'Antes de condenar o catalisador, veja se há vazamento no escape e se as sondas estão boas.'],
   [
     /^P0(13[0-5]|15[0-5])$/,
@@ -177,7 +181,8 @@ export async function leCodigos() {
           : 'A central não respondeu ao pedido de códigos. Tente de novo com a ignição ligada.',
       };
     const R = { d: Date.now(), c, pend, mil, n };
-    if (!ehDemo()) guardar('ultDtc', R);
+    if (ehDemo()) HISTORICO_SIM.ultDtc = R;
+    else guardar('ultDtc', R);
     return R;
   }).catch(x => ({ erro: x.message }));
 }

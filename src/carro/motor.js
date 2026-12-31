@@ -1,7 +1,7 @@
 /* Contas sobre o motor: marcha, corte, ponto de troca, consumo e potência. */
 import { ouve, emite } from '../nucleo/eventos.js';
 import { aj, ler, guardar, salvaDepois, EH_E46 } from '../nucleo/armazem.js';
-import { le, poe, ligado, ehDemo, con } from '../nucleo/estado.js';
+import { le, poe, ligado, ehDemo, con, existe } from '../nucleo/estado.js';
 import { SIM_K } from './simulador.js';
 
 /* ---------- marcha ---------- */
@@ -15,10 +15,16 @@ const CAIXAS = {
 const BASE = 38.4;
 export const NOME_CAIXA = {
   auto: 'Descobrir sozinho',
+  automatico: 'Automático de 5',
   manual: 'Manual de 5',
   autoGM: 'Automático de 5 (GM)',
   autoZF: 'Automático de 5 (ZF)',
 };
+/* A 323i automática saiu com o câmbio da GM até 03/2000 e com o da ZF depois. As relações são parecidas o bastante
+   para mostrar a marcha certa com qualquer um; rodando, o app descobre qual é. */
+const PROCURA = { auto: null, automatico: ['autoGM', 'autoZF'] };
+const DE_FABRICA = { automatico: 'autoZF' };
+export const ehAutomatico = () => /^auto(matico|GM|ZF)$/.test(aj.cambio) || /^auto/.test(tabela().caixa || '');
 
 let amostras = ler('kAmost', []) || [],
   buf = [],
@@ -38,7 +44,7 @@ export function grupos(L) {
 /** Descobre qual câmbio e qual escala explicam os grupos vistos. Assim a 3ª é a 3ª mesmo sem ter usado a 1ª. */
 export function encaixa(gs, so) {
   let m = null;
-  for (const nome of so ? [so] : Object.keys(CAIXAS)) {
+  for (const nome of so ? [].concat(so) : Object.keys(CAIXAS)) {
     const T = CAIXAS[nome].map(r => 1 / r);
     for (let e = 30; e <= 46; e += 0.2) {
       let er = 0;
@@ -79,7 +85,7 @@ function monta() {
   }
   const gs = grupos(amostras);
   if (gs.length >= 2) {
-    const m = EH_E46 ? encaixa(gs, aj.cambio === 'auto' ? null : aj.cambio) : null;
+    const m = EH_E46 ? encaixa(gs, aj.cambio in PROCURA ? PROCURA[aj.cambio] : aj.cambio) : null;
     if (m) {
       tabelaK = { t: m.t, origem: 'aprendida', caixa: m.nome, vistas: gs.length };
       return;
@@ -90,7 +96,8 @@ function monta() {
     }
   }
   if (EH_E46 && aj.cambio !== 'auto') {
-    tabelaK = { t: CAIXAS[aj.cambio].map(r => BASE / r), origem: 'catalogo', caixa: aj.cambio };
+    const c = DE_FABRICA[aj.cambio] || aj.cambio;
+    tabelaK = { t: CAIXAS[c].map(r => BASE / r), origem: 'catalogo', caixa: c };
     return;
   }
   tabelaK = { t: [], origem: 'nada', vistas: gs.length };
@@ -108,19 +115,25 @@ export function esqueceMarchas() {
   tabelaK = null;
 }
 const relacao = (r = le('r'), v = le('v')) => (v != null && r != null && v >= 5 && r >= 700 ? v / (r / 1000) : null);
-/** Número da marcha, 'N' parado com motor ligado, ou null quando não dá para saber. */
+/** Número da marcha, 'N' parado com motor ligado, ou null quando não dá para saber.
+    No automático o conversor escorrega: a rotação fica até uns 20% acima da marcha engatada. Parado, não dá para
+    saber se está em P, N ou D, e o app não inventa. */
 export function marcha(r = le('r'), v = le('v')) {
   if (r == null || v == null) return null;
   if (r < 300) return null;
-  if (v < 4) return 'N';
+  const auto = ehAutomatico();
+  if (v < 4) return auto ? null : 'N';
   const k = relacao(r, v),
     t = tabela().t;
   if (k == null || !t.length) return null;
+  /* saindo do lugar com o conversor escorregando muito */
+  if (auto && t[0] && k < t[0] * 0.8 && v < 35) return 1;
   let b = null,
-    bd = 0.1;
+    bd = auto ? 0.2 : 0.1;
   t.forEach((x, i) => {
     if (!x) return;
-    const d = Math.abs(k / x - 1);
+    const q = k / x - 1,
+      d = auto && q > 0.07 ? 9 : Math.abs(q);
     if (d < bd) {
       bd = d;
       b = i + 1;
@@ -234,6 +247,16 @@ export function giroTroca() {
   return Math.min(g ?? aj.giro, teto);
 }
 
+/* ---------- pressão do coletor ---------- */
+const CILINDRADA = 0.002494; /* m³, M52TUB25 */
+/** Pressão no coletor, em kPa, deduzida do ar que entra: a mesma massa de ar em menos volume pede mais pressão.
+    O enchimento cai com pouca carga (sobra gás queimado no cilindro), e isso entra como uma reta: 0,62 + 0,29 × pressão. */
+export function coletor(maf, rpm, ar = 30) {
+  const cheio = (100000 * 28.97 * CILINDRADA) / (8.314 * ((ar ?? 30) + 273)),
+    q = (maf * 120) / rpm / cheio;
+  return Math.min(102, (100 * (-0.62 + Math.sqrt(0.62 * 0.62 + 4 * 0.29 * q))) / (2 * 0.29));
+}
+
 /* ---------- combustível ---------- */
 /* Etanol na gasolina: comum e aditivada 32% (resolução CNPE 9/2026, desde 01/08/2026); premium 25%. */
 export const COMBUSTIVEL = {
@@ -311,6 +334,11 @@ ouve('quarto', () => {
     poe('lh', lhS, 2500);
   }
   if (m != null && r > 400) poe('pot', Math.min(220, m * 1.34), 3000);
+  if (con.coletor === 'real') {
+    const p = le('map'),
+      amb = le('baro') ?? 100;
+    if (p != null && (existe('turbo') || p > amb + 15)) poe('turbo', (p - amb) / 100, 3000);
+  } else if (EH_E46 && m != null && r > 400) poe('map', coletor(m, r, le('adm')), 3000);
 });
 ouve('entrou', () => {
   pedalMin = ehDemo() ? null : ler('pedalMin');

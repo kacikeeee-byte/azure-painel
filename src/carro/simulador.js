@@ -131,6 +131,43 @@ class CarroSim {
   }
 }
 
+/* Histórico inventado para o Azure Guardian ter o que mostrar na demonstração. Combina com o código P0174 do carro de
+   mentira: o banco 2 vem ficando pobre. Sempre igual, para a tela não mudar sozinha. */
+const onda = (i, a, b) => Math.sin(i * a + b) * 0.6 + Math.sin(i * a * 2.3 + b * 3) * 0.4;
+export const HISTORICO_SIM = (() => {
+  const t = Date.now(),
+    dia = 864e5,
+    N = 16;
+  return {
+    viagens: Array.from({ length: N }, (_, i) => ({
+      d: t - (N - i) * 1.7 * dia,
+      dist: 9 + 6 * Math.abs(onda(i, 1.7, 0.4)),
+      dur: 1500,
+      frio: true,
+      a0: 27,
+      aqu: 7.5 + 0.8 * onda(i, 2.1, 1),
+      wq: +(93 + 1.4 * onda(i, 1.3, 2)).toFixed(1),
+      bt: +(14 + 0.06 * onda(i, 1.9, 0.7)).toFixed(2),
+      ld: +(11 + 3 * onda(i, 2.4, 0.2)).toFixed(1),
+      lt1: +(3 + 0.7 * onda(i, 1.6, 1.4)).toFixed(1),
+      lt2: +(3.6 + i * 0.5 + 0.8 * onda(i, 2.2, 0.9)).toFixed(1),
+      kml: +(8.6 + 0.7 * onda(i, 1.1, 0.3)).toFixed(1),
+    })).reverse(),
+    batRep: Array.from({ length: 9 }, (_, i) => ({
+      d: t - i * 2.9 * dia,
+      v: +(12.52 + 0.05 * onda(i, 1.4, 2)).toFixed(2),
+    })),
+    vigiaCat: Array.from({ length: 8 }, (_, i) => ({
+      d: t - (i * 3.1 + 0.6) * dia,
+      b: [
+        { n: 1, tp: 7.4 + 0.5 * onda(i, 1.5, 1), idx: 0.16 + 0.02 * onda(i, 2, 1) },
+        { n: 2, tp: 6.9 + 0.5 * onda(i, 1.8, 2), idx: 0.18 + 0.02 * onda(i, 1.2, 2) },
+      ],
+    })),
+    ultDtc: { d: t, c: ['P0174'], pend: [], mil: true },
+  };
+})();
+
 /** Porta com a mesma cara da porta Bluetooth. */
 export class PortaSim {
   constructor(carro = new CarroSim()) {

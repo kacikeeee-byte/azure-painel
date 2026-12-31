@@ -5,9 +5,10 @@ import { esc, fx, sinal, milhar, quando, dura, real } from '../nucleo/util.js';
 import { CANAIS, CANAIS_REF, SITUACAO } from './canais.js';
 import { saude, corNota } from './saude.js';
 import { descreve, dica } from './falhas.js';
-import { avisos, notaBat } from './vigias.js';
-import { odometro } from './motor.js';
-import { revisoes, textoRevisao, tendencia, custo } from './viagem.js';
+import { notaBat } from './vigias.js';
+import { odometro, ehAutomatico } from './motor.js';
+import { revisoes, textoRevisao, custo } from './viagem.js';
+import { olhaTudo, historico } from './guardian.js';
 import { TESTES, ultimoTeste } from './testes.js';
 import { TIPOS, melhorDe } from './medidas.js';
 
@@ -33,7 +34,7 @@ function partes() {
     af = ler('ultAfer'),
     id = ler('ds2Id');
   const topo = [
-    EH_E46 ? 'Motor M52TU 2.5, central Siemens MS42' : '',
+    EH_E46 ? `Motor M52TU 2.5, central Siemens MS42, câmbio ${ehAutomatico() ? 'automático' : 'manual'}` : '',
     o != null ? `Hodômetro estimado: ${milhar(o)} km` : '',
     id && id.txt ? 'Central: ' + id.txt : '',
   ].filter(Boolean);
@@ -102,7 +103,6 @@ function partes() {
         .flatMap(v => [v.lt1, v.lt2])
         .filter(x => x != null);
     sec('Mistura e consumo', [
-      { n: 'Tendência', d: tendencia() },
       lt.length && {
         n: 'Correção longa nas últimas viagens',
         v: lt.map(x => sinal(x, 1) + '%').join(', '),
@@ -111,6 +111,17 @@ function partes() {
       L.length && { n: 'Consumo médio', v: fx(L.reduce((s, v) => s + v.kml, 0) / L.length, 1) + ' km/l' },
     ]);
   }
+  const td = olhaTudo().filter(x => x.st !== 'poucos');
+  if (td.length)
+    sec(
+      'O que mudou entre as viagens',
+      td.map(x => ({
+        n: x.n,
+        v: `${fx(x.ult, x.d)} ${x.u}`,
+        st: x.st === 'av' ? 'av' : x.st === 'ok' ? 'ok' : null,
+        d: x.tx + (x.st === 'av' ? ' ' + x.porque : ''),
+      })),
+    );
   if (len.length)
     sec('Marcha lenta', [
       {
@@ -132,7 +143,10 @@ function partes() {
           n: `Banco ${b.n}, ${quando(m.d)}`,
           v: `${fx(b.tp, 1)} trocas em 10 s`,
           st: b.tp >= 5 ? 'ok' : b.tp >= 2 ? 'av' : 'al',
-          d: b.idx == null ? '' : 'Catalisador ' + (b.idx <= 0.35 ? 'bom' : b.idx <= 0.6 ? 'em atenção' : 'fraco'),
+          d:
+            b.idx == null
+              ? ''
+              : 'Catalisador ' + (b.idx <= 0.35 ? 'com sinal bom' : b.idx <= 0.6 ? 'em atenção' : 'com sinal ruim'),
         })),
       ),
     );
@@ -175,10 +189,11 @@ function partes() {
         st: m.st,
       })),
     );
-  if (avisos.length)
+  const av = historico();
+  if (av.length)
     sec(
-      'Avisos desta sessão',
-      avisos.slice(0, 12).map(a => ({ n: a.titulo, v: quando(a.d), st: a.nv, d: a.texto })),
+      'Últimos avisos',
+      av.slice(0, 12).map(a => ({ n: a.titulo, v: quando(a.d), st: a.nv, d: a.texto })),
     );
   return { topo, S };
 }
@@ -204,7 +219,7 @@ h2{font-size:17px;margin:28px 0 4px}table{width:100%;border-collapse:collapse}td
 i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#b9c0c8}i.ok{background:#1a8f4c}i.av{background:#d98200}i.al{background:#cf2a22}footer{margin-top:32px;color:#4d5661;font-size:14px}@media print{body{padding:0}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body><main>
 <header><h1>Relatório do carro: ${esc(CARRO)}</h1><p>Gerado ${esc(quando(Date.now()))}</p>${topo.map(t => `<p>${esc(t)}</p>`).join('')}</header>
 ${S.map(s => `<h2>${esc(s.t)}</h2><table>${s.l.map(x => `<tr><td>${x.st != null && x.st !== '' ? `<i class="${x.st}"></i>` : ''}${esc(x.n)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</td><td>${esc(x.v || '')}</td></tr>`).join('')}</table>`).join('')}
-<footer>Gerado pelo Azure. As notas são estimativas a partir do OBD2 e do cabo: confirme no scanner da oficina antes de trocar peças.</footer></main></body></html>`;
+<footer>Gerado pelo Azure. As notas são estimativas e as causas são hipóteses, a partir do OBD2 e do cabo: confirme no scanner da oficina antes de trocar peças.</footer></main></body></html>`;
 }
 /** Resumo em Markdown para o segundo cérebro (Obsidian / Maple). */
 export function resumoMaple() {

@@ -59,6 +59,8 @@ const POR_CARRO = new Set([
   'tanqueReal',
   'trajAberto',
   'tjs',
+  'histAvisos',
+  'guardianDito',
 ]);
 const chave = k => (EH_E46 || !POR_CARRO.has(k) ? 'azp_' + k : 'azp_' + PERFIL + '__' + k);
 
@@ -97,13 +99,16 @@ const PADRAO = {
   tema: 'azure',
   cor: {},
   agulha: null,
-  estilo: 'classico',
+  fundo: 'tema',
   heroi: 'r',
-  pagina: 'relogios',
+  digital: 'arcos',
   troca: {},
   blocos: ['agua', 'bat', 'adm', 'carga', 'acel', 'avanco', 'maf', 'med', 'stft1', 'ltft1', 'stft2', 'ltft2'],
   foco: { a: 'v', b: 'r', c: 'g' },
-  hud: 0,
+  custom: null,
+  nightCor: 'ambar',
+  nightSozinho: 0,
+  economia: 0,
   paineis: [],
   claro: 'auto',
   noite: 'auto',
@@ -131,7 +136,6 @@ const PADRAO = {
   kmApp: 0,
   lApp: 0,
   avCod: 1,
-  silencio: 0,
   trajeto: 0,
   manut: null,
   avManut: null,
@@ -176,7 +180,21 @@ function importaAntigo() {
   else if (c.layout === 'id8') n.estilo = 'laminas';
   return n;
 }
+/** Até a 2.2 o painel tinha páginas, estilos e um modo silencioso, cada um num lugar. Desde a 3.0 tudo é modo. */
+export function modoDe({ pagina, estilo, hud, silencio }) {
+  if (pagina === 'mapa') return { modo: 'mapa' };
+  if (pagina === 'foco') return { modo: hud ? 'hud' : 'focus' };
+  if (pagina === 'digital') return { modo: 'digital', digital: 'blocos' };
+  if (estilo === 'arcos' || estilo === 'laminas') return { modo: 'digital', digital: estilo };
+  return { modo: silencio === 1 ? 'night' : 'classic' };
+}
 export const aj = Object.assign({}, PADRAO, ler('aj') || importaAntigo());
+for (const v of [aj, ...aj.paineis.map(x => x.v || {})]) {
+  if (v.modo) continue;
+  Object.assign(v, modoDe(v));
+  if (v.silencio === 'noite') v.nightSozinho = 1;
+  for (const k of ['pagina', 'estilo', 'hud', 'silencio']) delete v[k];
+}
 /* Onde aparecia o consumo imediato, que pula a cada pisada, passa a aparecer o médio, inclusive nos painéis salvos.
    Só uma vez: quem quiser o imediato pode escolher de novo. */
 if (!aj.medio) {
@@ -193,6 +211,11 @@ for (const m of aj.manut) m.n = m.n.replace(' (ponto fraco da E46)', '');
 for (const [n, i] of MANUT)
   if (EH_E46 && !aj.manutPronta && !aj.manut.some(m => m.n === n)) aj.manut.push({ n, i, u: null });
 aj.manutPronta = 1;
+/* O dono informou em 31/12/2026 que o câmbio é automático. Só troca quem ainda estava em "descobrir sozinho". */
+if (EH_E46 && !aj.cambioInformado) {
+  if (aj.cambio === 'auto') aj.cambio = 'automatico';
+  aj.cambioInformado = 1;
+}
 /* O óleo vence também pela gasolina queimada, como no painel da E46, e alguns itens vencem pelo tempo. Uma vez só. */
 if (EH_E46 && !aj.manutTempo) {
   for (const [n, m, gas] of [

@@ -9,7 +9,7 @@ import { tanque } from '../../carro/consumo.js';
 import { leitura } from './leitura.js';
 import { parteDaMedia } from './cantos.js';
 import { tracos, icone } from '../icones.js';
-import { imagem, imagemMini } from '../temas.js';
+import { imagem, imagemMini, fundo, camada, ponteiro } from '../temas.js';
 import { Anel, Mola, COR, apagado, vermelhoApagado } from './anel.js';
 
 const G = Math.PI / 180,
@@ -21,20 +21,41 @@ let uid = 0;
 
 /* escala de cada relógio grande */
 const ESCALA = {
-  r: { min: 0, max: 7000, n: 70, cada: 1000, medio: 500, menor: 250, num: x => x / 1000, rot: '×1000 rpm' },
-  v: { min: 0, max: 260, n: 52, cada: 40, medio: 20, menor: 10, num: x => x, rot: 'km/h' },
+  r: { min: 0, max: 7000, n: 70, cada: 1000, num: x => x / 1000, rot: '×1000 rpm' },
+  v: { min: 0, max: 260, n: 52, cada: 40, num: x => x, rot: 'km/h' },
 };
+const passoBom = q => {
+  const p = 10 ** Math.floor(Math.log10(q)),
+    m = q / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+};
+/** Escala de qualquer leitura, com números redondos: de 5 a 8 marcas grandes. */
+export function escala(k) {
+  if (ESCALA[k]) return ESCALA[k];
+  const c = CANAIS[k],
+    cada = passoBom((c.max - c.min) / 7),
+    d = cada < 1 ? 1 : 0;
+  return {
+    min: Math.floor(c.min / cada + 1e-6) * cada,
+    max: Math.ceil(c.max / cada - 1e-6) * cada,
+    n: 60,
+    cada,
+    num: x => fx(x, d),
+    rot: c.u,
+  };
+}
 
-/** Giro em que o conta-giros volta a aparecer no modo silencioso. */
+const ROTULO = { r: 'rpm', v: 'km/h', g: 'marcha' };
+/** Giro em que o conta-giros volta a aparecer no modo Night. */
 export const giroAcorda = () => Math.min(4500, giroTroca() - 300);
 export class Grande {
-  /** Modo silencioso em uso (quem liga é a tela do painel). */
+  /** Modo Night com a tela em repouso: só a velocidade (quem liga é a tela do painel). */
   static calado = false;
   /** canal: 'r' ou 'v'. centro: o que aparece em número no meio ('v', 'r' ou 'g' de marcha). pe: idem, embaixo.
       vao: o arco que fecha o anel embaixo, como no painel original: 'med' (consumo médio) ou 'tq' (tanque). */
   constructor(pai, { canal, centro, pe, vao, t, escuro }) {
     Object.assign(this, { canal, centro, pe, vao, t, escuro });
-    const e = (this.e = ESCALA[canal]),
+    const e = (this.e = escala(canal)),
       id = 'g' + ++uid;
     this.A0 = 135;
     this.SW = 270;
@@ -46,30 +67,43 @@ export class Grande {
     this.vivoAte = 0;
     const tk = escuro ? t.nu : '#0B0D10',
       fr = escuro ? '#7C858F' : '#66707A',
-      img = imagem(t, canal),
+      img = canal === 'r' || canal === 'v' ? imagem(t, canal) : null,
+      fd = escuro ? fundo(t) : null,
+      vin = fd ? [0, 0.1, 0.42] : [0, 0.62, 0.9],
       ang = x => this.A0 + (this.SW * (x - e.min)) / (e.max - e.min);
-    let s = `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="${id}f" cx="50%" cy="38%" r="66%"><stop offset="0" stop-color="${escuro ? '#171B20' : '#FFFFFF'}"/><stop offset="1" stop-color="${escuro ? '#030404' : '#DDE2E7'}"/></radialGradient><radialGradient id="${id}v"><stop offset=".42" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity=".62"/><stop offset="1" stop-color="#000" stop-opacity=".9"/></radialGradient><clipPath id="${id}c"><circle cx="100" cy="100" r="89"/></clipPath></defs><circle cx="100" cy="100" r="89" fill="url(#${id}f)"/>`;
-    if (img)
+    let s = `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="${id}f" cx="50%" cy="38%" r="66%"><stop offset="0" stop-color="${escuro ? '#171B20' : '#FFFFFF'}"/><stop offset="1" stop-color="${escuro ? '#030404' : '#DDE2E7'}"/></radialGradient><radialGradient id="${id}v"><stop offset=".42" stop-color="#000" stop-opacity="${vin[0]}"/><stop offset=".78" stop-color="#000" stop-opacity="${vin[1]}"/><stop offset="1" stop-color="#000" stop-opacity="${vin[2]}"/></radialGradient><linearGradient id="${id}a" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#C3CBD3"/><stop offset=".3" stop-color="#59626B"/><stop offset=".62" stop-color="#191D21"/><stop offset="1" stop-color="#8A949E"/></linearGradient><clipPath id="${id}c"><circle cx="100" cy="100" r="89"/></clipPath></defs>`;
+    if (fd) s += `<circle cx="100" cy="100" r="89" fill="url(#${id}v)"/>`;
+    else s += `<circle cx="100" cy="100" r="89" fill="url(#${id}f)"/>`;
+    if (img && !fd)
       s += `<image href="${img}" x="11" y="11" width="178" height="178" clip-path="url(#${id}c)"${t.filtro ? ` style="filter:${t.filtro}"` : ''}/><circle cx="100" cy="100" r="89" fill="url(#${id}v)"/>`;
-    s += `<path d="${arco(135, 405, 88.6)}" fill="none" stroke="${escuro ? '#FFFFFF' : '#0B0D10'}" stroke-opacity=".16" stroke-width=".8"/>`;
-    for (let x = e.min; x <= e.max; x += e.menor) {
-      const a = ang(x),
-        g = x % e.cada === 0,
-        m = !g && x % e.medio === 0;
+    s += fd
+      ? `<circle cx="100" cy="100" r="88.900" fill="none" stroke="url(#${id}a)" stroke-width="1.500"/>`
+      : `<path d="${arco(135, 405, 88.6)}" fill="none" stroke="${escuro ? '#FFFFFF' : '#0B0D10'}" stroke-opacity=".16" stroke-width=".8"/>`;
+    const nt = Math.round(((e.max - e.min) / e.cada) * 4);
+    for (let i = 0; i <= nt; i++) {
+      const a = ang(e.min + (i * e.cada) / 4),
+        g = i % 4 === 0,
+        m = i % 4 === 2;
       s += g ? risco(a, 79, 87.5, 2.4, tk) : m ? risco(a, 81.5, 87.5, 1.4, tk) : risco(a, 84, 87.5, 0.9, fr);
     }
-    for (let x = e.min; x <= e.max; x += e.cada) {
-      const [px, py] = P(ang(x), 66.5).split(' ');
-      s += `<text x="${px}" y="${py}" fill="${tk}"${img ? ' stroke="#000" stroke-width="3.500" stroke-opacity=".75" paint-order="stroke" stroke-linejoin="round"' : ''} font-size="${canal === 'r' ? 17.5 : 13}" font-weight="700" text-anchor="middle" dominant-baseline="central">${e.num(x)}</text>`;
+    /* os números ficam numa camada à parte: o que está perto do ponteiro acende */
+    const som = img || fd;
+    s += `</svg><svg class="nus" viewBox="0 0 200 200" aria-hidden="true">`;
+    for (let i = 0; i <= nt / 4; i++) {
+      const x = e.min + i * e.cada,
+        [px, py] = P(ang(x), 66.5).split(' ');
+      s += `<text x="${px}" y="${py}" fill="${tk}"${som ? ' stroke="#000" stroke-width="3.500" stroke-opacity=".75"' : ''} font-size="${canal === 'r' ? 17.5 : 13}" font-weight="700" text-anchor="middle" dominant-baseline="central">${e.num(x)}</text>`;
     }
     s += '</svg>';
-    const nm = canal === 'r' ? 'Conta-giros' : 'Velocímetro';
+    const nm = canal === 'r' ? 'Conta-giros' : canal === 'v' ? 'Velocímetro' : esc(CANAIS[canal].n);
     pai.insertAdjacentHTML(
       'beforeend',
-      `<button class="rel gr${vao ? ' vao' : ''}" data-ac="detalhe" data-d="${canal}" aria-label="${nm}, ver detalhes">${s}<canvas></canvas>${vao ? '<canvas class="va"></canvas>' : ''}<span class="ag"><svg viewBox="0 0 200 200" aria-hidden="true"><path d="M78 97.800 L108 97 L172 99.100 L181 100 L172 100.900 L108 103 L78 102.200Z" fill="${t.ag}"/></svg></span><svg class="cb" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escuro ? '#343B43' : '#4A525B'}"/><stop offset="1" stop-color="#0C0E11"/></linearGradient></defs><circle cx="100" cy="100" r="11.500" fill="url(#${id}h)" stroke="#000" stroke-opacity=".6"/></svg><span class="nm${img ? ' hl' : ''}"><b class="n1${centro === 'g' ? ' mr' : centro === 'r' ? ' r4' : ''}">—</b><small class="n2">${centro === 'v' ? 'km/h' : centro === 'r' ? 'rpm' : 'marcha'}</small>${pe ? `<em class="n3${pe === 'km' ? ' un' : pe === 'g' ? '' : ' un p-' + pe}">—</em>` : `<em class="n3 un">${e.rot}</em>`}</span></button>`,
+      `<button class="rel gr${vao ? ' vao' : ''}" data-ac="detalhe" data-d="${canal}" aria-label="${nm}, ver detalhes">${fd ? camada(fd, t.luz) : ''}${img && fd ? `<img class="art" src="${img}" alt=""${t.filtro ? ` style="filter:${t.filtro}"` : ''}>` : ''}${s}<canvas></canvas>${vao ? '<canvas class="va"></canvas>' : ''}<span class="ag"><svg viewBox="0 0 200 200" aria-hidden="true">${ponteiro(t.ag)}</svg></span><svg class="cb" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escuro ? '#343B43' : '#4A525B'}"/><stop offset="1" stop-color="#0C0E11"/></linearGradient></defs><circle cx="100" cy="100" r="11.500" fill="url(#${id}h)" stroke="#000" stroke-opacity=".6"/></svg><span class="nm${som ? ' hl' : ''}"><b class="n1${centro === 'g' ? ' mr' : centro === 'r' ? ' r4' : ''}">—</b><small class="n2">${ROTULO[centro] || esc(CANAIS[centro].c + ' ' + CANAIS[centro].u)}</small>${pe ? `<em class="n3${pe === 'km' ? ' un' : pe === 'g' ? '' : ' un p-' + pe}">—</em>` : canal === 'r' || (canal === 'v' && centro !== 'v') ? `<em class="n3 un">${e.rot}</em>` : ''}</span></button>`,
     );
     this.el = pai.lastElementChild;
     this.agu = this.el.querySelector('.ag');
+    this.nus = [...this.el.querySelectorAll('.nus text')];
+    this.perto = -1;
     this.n1 = this.el.querySelector('.n1');
     this.n2 = this.el.querySelector('.n2');
     this.n3 = this.el.querySelector('.n3');
@@ -136,8 +170,22 @@ export class Grande {
       const x = le('r');
       return x == null ? '—' : String(Math.round((this.canal === 'r' ? this.valor() : x) / 10) * 10);
     }
-    const x = le(q);
-    return fx(x, CANAIS[q].d);
+    return leitura(q).t;
+  }
+  /** O que o ponteiro mostra: leitura do carro ou conta do app. */
+  agora() {
+    return this.canal === 'r' || this.canal === 'v' ? le(this.canal) : leitura(this.canal).x;
+  }
+  /** O número mais perto do ponteiro acende. */
+  acende(viva) {
+    const e = this.e,
+      x = (this.valor() - e.min) / e.cada,
+      i = Math.round(x),
+      p = viva && Math.abs(x - i) < 0.42 ? i : -1;
+    if (p === this.perto) return;
+    if (this.nus[this.perto]) this.nus[this.perto].classList.remove('on');
+    if (this.nus[p]) this.nus[p].classList.add('on');
+    this.perto = p;
   }
   valor() {
     return this.e.min + ((this.mola.x - this.A0) / this.SW) * (this.e.max - this.e.min);
@@ -152,31 +200,39 @@ export class Grande {
           : this.centro;
     if (so !== this.so) {
       this.so = so;
-      this.n2.textContent = { r: 'rpm', v: 'km/h', g: 'marcha' }[so];
+      this.n2.textContent = ROTULO[so];
       this.n1.classList.toggle('mr', so === 'g');
       this.n1.classList.toggle('r4', so === 'r');
     }
-    const a = this.texto(so);
+    /* no centro a unidade já está escrita embaixo do número */
+    const a = so === 'med' ? leitura('med').t : this.texto(so);
     if (a !== this.tx.a) this.n1.textContent = this.tx.a = a;
     if (this.pe) {
       const b = this.texto(this.pe);
       if (b !== this.tx.b) {
         this.tx.b = b;
         if (this.pe === 'tq' && b) this.n3.innerHTML = icone('bomba') + b;
-        else this.n3.textContent = b;
+        else this.n3.textContent = this.pe === 'r' && b !== '—' ? b + ' rpm' : b;
       }
     }
   }
   pintaAnel(agora = 0) {
     const n = this.e.n,
       x = this.valor(),
-      viva = le(this.canal) != null || this.varre,
+      viva = this.agora() != null || this.varre,
       ac = viva ? Math.round(limita((x - this.e.min) / (this.e.max - this.e.min), 0, 1) * n) : 0,
       at = apagado(this.escuro);
     if (ac - 1 >= this.pico) {
       this.pico = ac - 1;
       this.picoT = agora;
     } else if (agora - this.picoT > 2500) this.pico = Math.max(ac - 1, this.pico - 1);
+    this.acende(viva);
+    if (this.canal !== 'r' && this.canal !== 'v') {
+      const nv = nivel(this.canal),
+        lz = nv ? COR[nv] : this.t.luz;
+      this.anel.pinta(ac + nv, i => (i < ac ? lz : at));
+      return;
+    }
     if (this.canal === 'v') {
       this.anel.pinta(ac + '|' + this.pico, i => (i < ac || (i === this.pico && ac) ? this.t.luz : at));
       return;
@@ -196,20 +252,21 @@ export class Grande {
   /** Um quadro. Devolve true enquanto precisa de outro. */
   quadro(dt, agora, varre) {
     const e = this.e,
-      v = le(this.canal);
+      v = this.agora();
     this.varre = varre != null;
     const x = varre != null ? e.min + (e.max - e.min) * varre : v == null ? e.min : v,
       alvo = this.A0 + this.SW * limita((x - e.min) / (e.max - e.min), -0.01, 1.012);
     const mexe = this.mola.anda(alvo, dt);
     this.agu.style.transform = `rotate(${this.mola.x.toFixed(2)}deg)`;
     this.pintaAnel(agora);
-    /* no modo silencioso o conta-giros só aparece perto da troca, e fica mais 3 segundos */
+    /* no modo Night o conta-giros só aparece perto da troca, e fica mais 3 segundos */
     if (this.acorda) {
       if ((le('r') || 0) >= giroAcorda()) this.vivoAte = agora + 3000;
       const viv = agora < this.vivoAte;
       if (viv !== this.vivo) {
         this.vivo = viv;
         this.el.classList.toggle('vivo', viv);
+        this.el.closest('.painel')?.classList.toggle('giro', viv);
       }
     }
     if (agora - (this.nT || 0) > 90 || !mexe) {
@@ -227,6 +284,7 @@ export class Pequeno {
     Object.assign(this, { lugar, canal, t, escuro });
     const c = (this.c = CANAIS[canal]),
       img = imagemMini(t, lugar),
+      fd = escuro ? fundo(t) : null,
       fn = EH_E46 && FAIXA_RELOGIO[canal];
     this.A0 = 145;
     this.SW = 250;
@@ -235,7 +293,7 @@ export class Pequeno {
     const s = `<svg viewBox="0 0 200 200" aria-hidden="true">${img ? '' : `<g transform="translate(76 34) scale(2)" fill="none" stroke="${escuro ? '#8A929C' : '#56606B'}" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" class="sb">${tracos(c.i)}</g>`}${fn ? `<path d="${arco(an(fn[0]), an(fn[1]), 81)}" fill="none" stroke="${escuro ? '#FFFFFF' : '#0B0D10'}" stroke-opacity=".5" stroke-width="2.200" stroke-linecap="round"/>` : ''}</svg>`;
     pai.insertAdjacentHTML(
       'beforeend',
-      `<button class="rel pq" data-ac="detalhe" data-d="${canal}" data-lugar="${lugar}" aria-label="${esc(c.n)}, ver detalhes">${img ? `<img src="${img}" alt=""${t.filtro ? ` style="filter:${t.filtro}"` : ''}>` : ''}${s}<canvas></canvas><span class="nm${img ? ' hl' : ''}"><b class="n1">—</b><small class="n2">${esc(c.c)} ${c.u}</small></span></button>`,
+      `<button class="rel pq" data-ac="detalhe" data-d="${canal}" data-lugar="${lugar}" aria-label="${esc(c.n)}, ver detalhes">${fd ? camada(fd, t.luz, true) : ''}${img ? `<img${fd ? ' class="so"' : ''} src="${img}" alt=""${t.filtro ? ` style="filter:${t.filtro}"` : ''}>` : ''}${s}<canvas></canvas><span class="nm${img || fd ? ' hl' : ''}"><b class="n1">—</b><small class="n2">${esc(c.c)} ${c.u}</small></span></button>`,
     );
     this.el = pai.lastElementChild;
     this.n1 = this.el.querySelector('.n1');

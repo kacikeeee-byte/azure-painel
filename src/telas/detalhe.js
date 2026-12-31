@@ -2,7 +2,20 @@
 import { $, fx, cronometro, quando } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { aj, EH_E46 } from '../nucleo/armazem.js';
-import { le, min, max, hist, nivel, situacao, normalAgora, foraDoNormal, zeraPicos, ligado } from '../nucleo/estado.js';
+import {
+  le,
+  min,
+  max,
+  hist,
+  nivel,
+  situacao,
+  normalAgora,
+  foraDoNormal,
+  zeraPicos,
+  ligado,
+  existe,
+} from '../nucleo/estado.js';
+import { origem } from '../carro/origem.js';
 import { CANAIS, ORDEM, textoRef } from '../carro/canais.js';
 import { caboAtual } from '../carro/conexao.js';
 import { vermelho } from '../carro/motor.js';
@@ -33,7 +46,12 @@ let k = null,
   px = null;
 /** Leituras que podem ocupar um relógio pequeno. As do cabo só aparecem com ele ligado (ou se já escolhidas). */
 const escolhiveis = atual =>
-  ORDEM.filter(x => !['r', 'v'].includes(x) && (!CANAIS[x].cabo || caboAtual() || x === atual));
+  ORDEM.filter(
+    x =>
+      !['r', 'v'].includes(x) &&
+      (!CANAIS[x].cabo || caboAtual() || x === atual) &&
+      (!CANAIS[x].raro || existe(x) || x === atual),
+  );
 export const lista = (atual, L = escolhiveis(atual)) =>
   L.map(x => `<option value="${x}"${x === atual ? ' selected' : ''}>${CANAIS[x].n}</option>`).join('');
 
@@ -97,7 +115,7 @@ function pinta() {
     : 'Últimos 3 minutos' + (f ? '. A área clara é a faixa normal.' : '');
 }
 /** Lugares que aceitam também as contas do app, que não têm escala. */
-const ehCanto = l => /^[bcp]\d$/.test(l || '');
+const ehCanto = l => /^[bcpst]\d$/.test(l || '');
 const troca = (lugar, atual) =>
   lugar
     ? `<label class="cp" style="margin-top:22px"><span>Mostrar neste lugar</span><select id="dtS">${
@@ -124,15 +142,17 @@ const LEVA = {
 function mostra(novo, lugar, retrato) {
   const e = semGrafico(novo),
     c = e || CANAIS[novo],
-    leva = LEVA[novo] ? botao(LEVA[novo][0], null, { ir: LEVA[novo][1] }) : '';
+    leva = LEVA[novo] ? botao(LEVA[novo][0], null, { ir: LEVA[novo][1] }) : '',
+    og = origem(novo),
+    deOnde = novo === 'hora' ? '' : `<p class="dondev"><b class="og ${og.t}">${og.n}</b> ${og.d}</p>`;
   const b = folha(
     c.n,
     e
-      ? `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div></div>${LIVRE[novo] ? `<p>${LIVRE[novo]()}</p>` : ''}${troca(lugar, novo)}${leva ? `<div class="bts">${leva}</div>` : ''}`
+      ? `<div class="heroi"><div class="gd"><span id="dtV">—</span><small>${c.u}</small></div></div>${LIVRE[novo] ? `<p>${LIVRE[novo]()}</p>` : ''}${deOnde}${troca(lugar, novo)}${leva ? `<div class="bts">${leva}</div>` : ''}`
       : `<div class="heroi"><div class="gd"><span id="dtV">—</span><small id="dtU">${c.u}</small></div><p id="dtE"></p></div>
       <canvas class="gf" id="dtG" hidden></canvas><p class="mut" id="dtC" style="font-size:14px"></p>
       <div class="nums"><div><small>Menor</small><b id="dtMin">—</b></div><div><small>Maior</small><b id="dtMax">—</b></div></div>
-      ${EH_E46 && textoRef(novo) ? `<p>${textoRef(novo)}</p>` : ''}
+      ${EH_E46 && textoRef(novo) ? `<p>${textoRef(novo)}</p>` : ''}${deOnde}
       ${troca(lugar, novo)}
       ${
         retrato

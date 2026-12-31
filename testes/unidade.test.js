@@ -513,3 +513,223 @@ test('código novo: só o que a última leitura não tinha', async () => {
   assert.deepEqual(codigosNovos(a, { c: ['P0174', 'P0171'], pend: [] }).c, ['P0171'], 'pendente que virou gravado');
   assert.deepEqual(codigosNovos(null, { c: ['P0174'], pend: [] }).c, ['P0174']);
 });
+
+/* ---------- 3.0 ---------- */
+test('modos: o que existia até a 2.2 vira o modo certo', async () => {
+  const { modoDe } = await import('../src/nucleo/armazem.js');
+  for (const [antes, depois] of [
+    [{}, { modo: 'classic' }],
+    [{ pagina: 'relogios', estilo: 'classico' }, { modo: 'classic' }],
+    [{ silencio: 1 }, { modo: 'night' }],
+    [{ silencio: 'noite' }, { modo: 'classic' }],
+    [
+      { estilo: 'laminas', silencio: 1 },
+      { modo: 'digital', digital: 'laminas' },
+    ],
+    [
+      { pagina: 'digital', estilo: 'arcos' },
+      { modo: 'digital', digital: 'blocos' },
+    ],
+    [{ pagina: 'foco' }, { modo: 'focus' }],
+    [{ pagina: 'foco', hud: 1 }, { modo: 'hud' }],
+    [{ pagina: 'mapa' }, { modo: 'mapa' }],
+  ])
+    assert.deepEqual(modoDe(antes), depois, JSON.stringify(antes));
+});
+test('câmbio automático: conversor escorregando não troca a marcha, e parado não inventa', async () => {
+  const { aj } = await import('../src/nucleo/armazem.js'),
+    M = await import('../src/carro/motor.js');
+  assert.equal(aj.cambio, 'automatico', 'o dono informou');
+  M.refazMarchas();
+  const t = M.tabela().t;
+  assert.equal(t.length, 5);
+  assert.equal(M.ehAutomatico(), true);
+  /* 323i com a ZF: perto de 38 km/h a cada 1.000 rpm em 4ª, mais em 5ª */
+  assert.ok(t[3] > 33 && t[3] < 40 && t[4] > t[3], t.join());
+  t.forEach((k, i) => {
+    const v = [22, 48, 70, 95, 120][i],
+      r = (v / k) * 1000;
+    assert.equal(M.marcha(r, v), i + 1, `${i + 1}ª travada`);
+    assert.equal(M.marcha(r * 1.07, v), i + 1, `${i + 1}ª com o conversor 7% solto`);
+  });
+  assert.equal(M.marcha(2600, 9), 1, 'saindo do lugar');
+  assert.equal(M.marcha(750, 0), null, 'parado: P, N ou D, não dá para saber');
+  aj.cambio = 'manual';
+  M.refazMarchas();
+  assert.equal(M.ehAutomatico(), false);
+  assert.equal(M.marcha(750, 0), 'N');
+  aj.cambio = 'automatico';
+  M.refazMarchas();
+});
+test('pressão do coletor estimada: lenta, cruzeiro e pé no fundo', async () => {
+  const { coletor } = await import('../src/carro/motor.js');
+  /* lenta quente: 4 g/s a 740 rpm. Num seis cilindros aspirado fica perto de 30 a 40 kPa */
+  const l = coletor(4, 740, 35),
+    c = coletor(18, 2400, 30),
+    f = coletor(118, 5500, 25);
+  assert.ok(l > 25 && l < 42, 'lenta ' + l);
+  assert.ok(c > l && c < 62, 'cruzeiro ' + c);
+  assert.ok(f > 88 && f <= 102, 'fundo ' + f);
+});
+test('100 a 200: tempo certo e margem que cresce quando a aceleração é fraca', () => {
+  const mede = (tipo, ac, dt, ini) => {
+    const m = new Medida(tipo);
+    let R = null;
+    for (let t = 0; t < 90 && !R; t += dt) R = m.recebe({ t, v: Math.floor(ini + ac * t) });
+    return R;
+  };
+  const a = mede('100200', 5.5, 0.21, 88);
+  assert.ok(Math.abs(a.t - 100 / 5.5) < 0.3, 'tempo ' + a.t);
+  assert.ok(a.m > 0.08 && a.m < 0.35, 'margem ' + a.m);
+  const b = mede('60120', 14, 0.12, 48),
+    c = mede('60120', 3, 0.12, 48);
+  assert.ok(Math.abs(b.t - 60 / 14) < 0.2 && Math.abs(c.t - 20) < 0.5);
+  assert.ok(c.m > b.m * 1.8, `fraca ${c.m}, forte ${b.m}`);
+  /* a curva vai do começo ao fim e cabe no aparelho */
+  assert.deepEqual(a.c[0], [0, 100]);
+  assert.ok(a.c.length <= 92 && Math.abs(a.c.at(-1)[0] - a.t) < 0.25 && a.c.at(-1)[1] >= 200);
+});
+test('margem da medição cobre o erro de verdade', () => {
+  /* 300 arrancadas com aceleração e intervalo variados: o tempo certo cai dentro da margem quase sempre */
+  let s = 7,
+    dentro = 0;
+  const x = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  for (let n = 0; n < 300; n++) {
+    const T = 6 + x() * 8,
+      dt = 0.12 + x() * 0.2,
+      f0 = x() * dt,
+      m = new Medida('0100');
+    let R = null;
+    for (let t = f0; t < 40 && !R; t += dt)
+      R = m.recebe({ t, v: Math.floor(100 * Math.min(1.3, Math.max(0, (t - 2) / T)) ** 0.8) });
+    if (R && Math.abs(R.t - T) <= R.m + 0.02) dentro++;
+  }
+  assert.ok(dentro >= 270, dentro + ' de 300');
+});
+test('Guardian: vê mudança de verdade, não se assusta com uma viagem estranha nem com o acaso', async () => {
+  const { inclina, julga, METRICAS } = await import('../src/carro/guardian.js'),
+    P = y => y.map((v, i) => [i * 864e5, v]);
+  assert.ok(Math.abs(inclina([1, 2, 3, 4, 5, 6, 7]).muda - 6) < 1e-9);
+  /* um ponto fora da curva não move a inclinação */
+  assert.ok(Math.abs(inclina([90, 90, 91, 90, 130, 90, 91, 90]).muda) < 1);
+  const agua = METRICAS.wq;
+  let r = julga(P([90, 91, 91, 92, 93, 93, 95, 96, 97, 98]), agua);
+  assert.equal(r.st, 'av');
+  assert.match(r.tx, /^Subiu \d+\u00a0°C nas últimas 10 viagens\.$/);
+  assert.match(r.porque, /^Pode ser/);
+  assert.equal(julga(P([98, 97, 97, 96, 95, 95, 93, 92, 91, 90]), agua).st, 'muda', 'água caindo não preocupa');
+  r = julga(P([92, 91, 93, 92, 91, 92, 93, 92, 92, 104]), agua);
+  assert.ok(
+    r.st === 'av' && r.fora && /A última viagem deu 104/.test(r.tx) && /Uma vez só pode ser acaso/.test(r.porque),
+  );
+  assert.equal(julga(P([92, 93, 91, 92, 93, 91, 92, 93]), agua).st, 'ok');
+  r = julga(P([92, 93, 91]), agua);
+  assert.equal(r.st, 'poucos');
+  assert.equal(r.tx, 'Faltam 3 viagens para comparar.');
+  /* mudança certa mas pequena demais para importar */
+  assert.equal(julga(P([14, 14.01, 14.02, 14.03, 14.04, 14.05, 14.06, 14.07]), METRICAS.bt).st, 'ok');
+  assert.equal(julga(P([14.1, 14.1, 14, 13.9, 13.9, 13.8, 13.7, 13.6]), METRICAS.bt).st, 'av');
+});
+test('Guardian: nenhum texto afirma um defeito', async () => {
+  const { METRICAS } = await import('../src/carro/guardian.js');
+  for (const [k, m] of Object.entries(METRICAS))
+    for (const t of [m.sobe, m.desce]) {
+      assert.ok(t && t.endsWith('.'), k);
+      if (/termostato|radiador|bobina|catalisador|regulador|bico/.test(t))
+        assert.match(t, /[Pp]ode ser|dão o mesmo sinal|confira/, `${k}: ${t}`);
+    }
+});
+test('revisão: data prevista só com uma semana de uso', async () => {
+  const { ritmo, vence } = await import('../src/carro/viagem.js'),
+    D = 864e5,
+    t = Date.now(),
+    poe = L => localStorage.setItem('azp_viagens', JSON.stringify(L.map(([d, dist]) => ({ d: t - d * D, dist }))));
+  poe([
+    [3, 30],
+    [2, 30],
+    [1, 30],
+    [0.5, 30],
+  ]);
+  assert.equal(ritmo(t), null);
+  poe([
+    [20, 200],
+    [12, 200],
+    [6, 200],
+    [1, 200],
+    [60, 9999],
+  ]);
+  assert.ok(Math.abs(ritmo(t) - 40) < 0.01);
+  assert.ok(Math.abs(vence({ f: 0.2, por: 'km', falta: 1200 }, t) - (t + 30 * D)) < 1000);
+  assert.equal(vence({ f: -0.1, por: 'km', falta: -100 }, t), null);
+  localStorage.removeItem('azp_viagens');
+});
+test('painel montado: nenhuma combinação de peças se sobrepõe nem sai da tela', async () => {
+  const { encaixa: arruma, MODELOS, TAMANHOS } = await import('../src/telas/painel/custom.js');
+  const casos = [
+    ...Object.values(MODELOS).map(m => m.itens),
+    ...Object.keys(TAMANHOS).map(s => Array.from({ length: 8 }, () => ({ k: 'v', t: 'numero', s: +s }))),
+    [{ k: 'r', t: 'relogio', s: 9 }],
+  ];
+  for (const [w, h] of [
+    [390, 560],
+    [844, 300],
+    [844, 390],
+    [320, 500],
+    [1440, 840],
+  ])
+    for (const L of casos) {
+      const R = arruma(L, w, h);
+      assert.ok(R.length >= 1);
+      for (const [i, a] of R.entries()) {
+        assert.ok(
+          a.x >= -0.5 && a.y >= -0.5 && a.x + a.w <= w + 0.5 && a.y + a.h <= h + 0.5,
+          JSON.stringify([w, h, a]),
+        );
+        for (const b of R.slice(i + 1))
+          assert.ok(
+            a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5,
+            JSON.stringify([w, h, a, b]),
+          );
+      }
+    }
+});
+test('volta pelo GPS: uma posição por segundo, com ruído, e o tempo erra menos de 0,3 s', async () => {
+  const { daLinha, cruzou } = await import('../src/carro/pista.js');
+  /* pista redonda de 1.200 m, a 100 km/h: 43,2 s por volta. O erro do GPS anda devagar, como o de verdade */
+  let sem = 11;
+  const x = () => ((sem = (sem * 16807) % 2147483647) - 1) / 2147483646 - 0.5,
+    R = 1200 / (2 * Math.PI),
+    c = [-23.55, -46.63],
+    T = 43.2,
+    em = (t, dx, dy) => {
+      const a = (t / T) * 2 * Math.PI;
+      return [
+        c[0] + (R * Math.cos(a) + dx) / 111320,
+        c[1] + (R * Math.sin(a) + dy) / (111320 * Math.cos((c[0] * Math.PI) / 180)),
+      ];
+    },
+    linha = { p: em(0, 0, 0), h: 90 };
+  let ant = null,
+    dx = 0,
+    dy = 0,
+    longe = false;
+  const P = [];
+  for (let t = 2.37; t < T * 12; t += 1) {
+    dx = dx * 0.97 + x() * 1.6;
+    dy = dy * 0.97 + x() * 1.6;
+    const q = { ...daLinha(em(t, dx, dy), linha), t: t * 1000 };
+    if (Math.hypot(q.f, q.l) > 45) longe = true;
+    const k = longe ? cruzou(ant, q) : null;
+    if (k != null) {
+      P.push(k / 1000);
+      longe = false;
+    }
+    ant = q;
+  }
+  assert.equal(P.length, 11);
+  for (let i = 1; i < P.length; i++) assert.ok(Math.abs(P[i] - P[i - 1] - T) < 0.3, 'volta de ' + (P[i] - P[i - 1]));
+  /* no sentido contrário, ou longe para o lado, não conta */
+  assert.equal(cruzou({ f: 5, l: 0, t: 0 }, { f: -20, l: 0, t: 1000 }), null);
+  assert.equal(cruzou({ f: -10, l: 60, t: 0 }, { f: 12, l: 60, t: 1000 }), null);
+  assert.equal(cruzou({ f: -10, l: 3, t: 0 }, { f: 10, l: 3, t: 1000 }), 500);
+});

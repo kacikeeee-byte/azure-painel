@@ -34,6 +34,7 @@ import {
   confirma,
   mudaAj,
 } from './ui.js';
+import { quandoVence } from './guardian.js';
 import { traca, limites } from './grafico.js';
 
 const num = (t, v, u = '') => `<div><small>${t}</small><b>${v}${u ? ` <em>${u}</em>` : ''}</b></div>`;
@@ -289,7 +290,7 @@ acao({
         `<div class="ln rv"><span class="lt"><b>${N[c.por]}</b>${segs(Math.max(0, c.f), c.f < 0 ? 'al' : c.f < 0.1 ? 'av' : '', 20).replace('sgs', 'sgs fino')}</span><span class="lv">${c.por === 'gas' ? `${fx(c.l)} de ${fx(c.lim)} litros` : textoRevisao({ ...c })}</span></div>`;
     folha(
       esc(m.n),
-      `<div class="bts" style="margin:0 0 8px">${botao(o != null ? `Fiz agora, em ${milhar(o)} km` : 'Informe o hodômetro primeiro', o != null ? 'fizRev' : 'mudaOdo', { tipo: 'pri', dado: d, i: 'certo' })}</div>${m.contas.length > 1 ? lista(m.contas.map(barra)) : ''}${camposRev(m)}${campo('rvN', 'Nome', { v: m.n, max: 60 })}<div class="bts">${botao('Salvar', 'salvaRev', { dado: d })}${botao('Apagar', 'apagaRev', { tipo: 'txt', dado: d })}</div>`,
+      `<div class="bts" style="margin:0 0 8px">${botao(o != null ? `Fiz agora, em ${milhar(o)} km` : 'Informe o hodômetro primeiro', o != null ? 'fizRev' : 'mudaOdo', { tipo: 'pri', dado: d, i: 'certo' })}</div>${m.contas.length > 1 ? lista(m.contas.map(barra)) : ''}${quandoVence(m) ? `<p class="ds">Deve vencer ${quandoVence(m)}${m.por === 'tempo' ? '' : ', no ritmo que o app mediu'}.</p>` : ''}${camposRev(m)}${campo('rvN', 'Nome', { v: m.n, max: 60 })}<div class="bts">${botao('Salvar', 'salvaRev', { dado: d })}${botao('Apagar', 'apagaRev', { tipo: 'txt', dado: d })}</div>`,
     );
   },
   novaRev() {

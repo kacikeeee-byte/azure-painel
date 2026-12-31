@@ -224,8 +224,10 @@ export const PIDS = {
   '07': ['ltft1', b => ((b[0] - 128) * 100) / 128],
   '08': ['stft2', b => ((b[0] - 128) * 100) / 128],
   '09': ['ltft2', b => ((b[0] - 128) * 100) / 128],
+  '0B': ['map', b => b[0]],
+  33: ['baro', b => b[0]],
 };
-const PID_DE = Object.fromEntries(Object.entries(PIDS).map(([p, [k]]) => [k, p]));
+export const PID_DE = Object.fromEntries(Object.entries(PIDS).map(([p, [k]]) => [k, p]));
 /** De quanto em quanto tempo cada leitura interessa, em ms. Rotação e velocidade entram sempre. */
 const PERIODO = {
   acel: 500,
@@ -238,6 +240,8 @@ const PERIODO = {
   adm: 6000,
   ltft1: 7000,
   ltft2: 7000,
+  map: 800,
+  baro: 60000,
 };
 export const vidaDe = k =>
   k === 'r' || k === 'v' ? 3500 : (PERIODO[k] || 1500) * (PERIODO[k] >= 6000 ? 4 : 2.5) + 3500;

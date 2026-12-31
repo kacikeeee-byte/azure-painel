@@ -6,15 +6,40 @@ import { le, ehDemo, ligado } from '../nucleo/estado.js';
 import { fala, bip } from '../nucleo/voz.js';
 import { falado } from '../nucleo/util.js';
 import { rodizio, motorista } from './conexao.js';
+import { ehAutomatico } from './motor.js';
 
 export const TIPOS = {
   '0100': { n: '0 a 100 km/h', como: 'Pare o carro e acelere.' },
-  60120: { n: '60 a 120 km/h', como: 'Ande abaixo de 60 e acelere até 120.' },
+  60120: { n: '60 a 120 km/h', como: 'Ande abaixo de 60 e acelere até 120.', de: 60, ate: 120 },
+  100200: {
+    n: '100 a 200 km/h',
+    como: 'Só em pista fechada. Ande abaixo de 100 e acelere até 200.',
+    de: 100,
+    ate: 200,
+  },
   1000: { n: '100 a 0 km/h', como: 'Passe de 100 km/h e freie até parar.', freio: 1 },
   402: { n: '402 metros', como: 'Pare o carro e acelere até o fim da reta.' },
 };
 /** Instante em que a velocidade cruzou `alvo` entre duas leituras. */
 export const cruza = (a, b, alvo) => a.t + ((b.t - a.t) * (alvo - a.v)) / (b.v - a.v);
+
+/** Margem de erro em segundos. A velocidade chega em números inteiros e poucas vezes por segundo: quanto mais forte a
+    aceleração, menos meio km/h pesa no tempo. Largada parada soma mais: abaixo de uns 3 km/h o carro informa zero. */
+export function margem(c, tipo) {
+  const n = c.length;
+  if (n < 4) return null;
+  const dt = (c[n - 1][0] - c[0][0]) / (n - 1),
+    k = Math.min(4, n - 1),
+    ac = (i, j) => Math.max(1, Math.abs((c[j][1] - c[i][1]) / (c[j][0] - c[i][0] || 1))),
+    larga = tipo === '0100' || tipo === '402' ? 1.5 : 0.5,
+    fim = tipo === '402' ? c[n - 1][0] * 0.005 : 0.5 / ac(n - 1 - k, n - 1);
+  return Math.max(0.05, Math.hypot(larga / ac(0, k), fim, dt / 2));
+}
+/** Até 90 pontos, para caber no aparelho. */
+const enxugaCurva = c => {
+  const p = Math.max(1, Math.ceil(c.length / 90));
+  return c.filter((x, i) => i % p === 0 || i === c.length - 1).map(([t, v]) => [+t.toFixed(2), +v.toFixed(1)]);
+};
 
 export class Medida {
   constructor(tipo) {
@@ -25,9 +50,24 @@ export class Medida {
     this.t0 = null;
     this.ant = null;
     this.L = [];
+    this.c = [];
   }
   /** Recebe uma leitura {t (s), v (km/h)}. Devolve o resultado quando termina. */
   recebe(p) {
+    const R = this.passo(p);
+    if (this.fase === 'armado') this.c = [];
+    else if (p.t > this.t0) {
+      /* a curva começa no instante exato da largada, não na leitura seguinte */
+      if (!this.c.length) this.c.push([0, this.tipo === '1000' ? 100 : TIPOS[this.tipo].de || 0]);
+      this.c.push([p.t - this.t0, p.v]);
+    }
+    if (R) {
+      R.m = margem(this.c, this.tipo);
+      R.c = enxugaCurva(this.c);
+    }
+    return R;
+  }
+  passo(p) {
     const a = this.ant;
     this.ant = p;
     if (!a || p.t <= a.t) return null;
@@ -67,19 +107,20 @@ export class Medida {
       this.d += dd;
       return T === '0100' && p.v >= 100 ? this.fim(a.v < 100 ? cruza(a, p, 100) : p.t) : null;
     }
-    if (T === '60120') {
-      if (p.v < 58) {
+    const { de, ate } = TIPOS[T];
+    if (de) {
+      if (p.v < de - 2) {
         this.pronto = true;
         this.fase = 'armado';
       }
       if (this.fase === 'armado') {
-        if (this.pronto && a.v < 60 && p.v >= 60) {
-          this.t0 = cruza(a, p, 60);
+        if (this.pronto && a.v < de && p.v >= de) {
+          this.t0 = cruza(a, p, de);
           this.fase = 'medindo';
         }
         return null;
       }
-      return p.v >= 120 ? this.fim(cruza(a, p, 120)) : null;
+      return p.v >= ate ? this.fim(cruza(a, p, ate)) : null;
     }
     if (this.fase === 'armado') {
       if (a.v >= 100 && p.v < 100) {
@@ -126,7 +167,12 @@ ouve('dado', k => {
   m.res = R;
   rodizio.so = null;
   if (!ehDemo()) {
-    r[m.tipo] = [{ t: R.t, d: R.d, vf: R.vf, dist: R.dist }, ...l].slice(0, 30);
+    r[m.tipo] = [{ t: R.t, d: R.d, vf: R.vf, dist: R.dist, m: R.m && +R.m.toFixed(2), c: R.c }, ...l].slice(0, 30);
+    /* a curva fica nas oito últimas e na melhor */
+    const min = Math.min(...r[m.tipo].map(x => x.t));
+    r[m.tipo].forEach((x, i) => {
+      if (i >= 8 && x.t !== min) delete x.c;
+    });
     guardar('recordes', r);
   }
   fala(`${falado(R.t)} segundos` + (R.rec && l.length ? '. Seu melhor tempo.' : ''));
@@ -143,7 +189,11 @@ export const dino = { fase: 'off', am: [], res: null, erro: null };
 export function armaDino() {
   Object.assign(dino, { fase: 'armado', am: [], res: null, erro: null });
   rodizio.so = ['r', 'v', 'r', 'acel', 'r']; /* o pedal diz quando começa e acaba a puxada */
-  fala('Em terceira marcha, abaixo de duas mil rotações, pise fundo');
+  fala(
+    ehAutomatico()
+      ? 'No modo manual do câmbio, em terceira, abaixo de duas mil rotações, pise fundo sem passar do clique do pedal'
+      : 'Em terceira marcha, abaixo de duas mil rotações, pise fundo',
+  );
   emite('dino');
 }
 export function paraDino() {
@@ -151,13 +201,17 @@ export function paraDino() {
   rodizio.so = null;
   emite('dino');
 }
-export function curvaDino(a, massa) {
+/** `auto`: câmbio automático. O conversor escorrega em baixa, então a rotação não diz a velocidade: vale a velocidade lida,
+    que anda de 1 em 1 km/h e pede uma reta ajustada em mais leituras. */
+export function curvaDino(a, massa, auto = false) {
   if (a.length < 12) return null;
   const k = a.reduce((s, x) => s + x[2], 0) / a.reduce((s, x) => s + x[1], 0),
+    vel = x => (auto ? x[2] : x[1] * k) / 3.6,
+    lado = auto ? 6 : 3,
     P = [];
   for (let i = 0; i < a.length; i++) {
-    /* aceleração por reta ajustada em 7 leituras */ const j0 = Math.max(0, i - 3),
-      j1 = Math.min(a.length - 1, i + 3);
+    /* aceleração por reta ajustada em 7 leituras (13 no automático) */ const j0 = Math.max(0, i - lado),
+      j1 = Math.min(a.length - 1, i + lado);
     let st = 0,
       sv = 0,
       stt = 0,
@@ -165,7 +219,7 @@ export function curvaDino(a, massa) {
       n = 0;
     for (let j = j0; j <= j1; j++) {
       const t = a[j][0] - a[0][0],
-        v = (a[j][1] * k) / 3.6;
+        v = vel(a[j]);
       st += t;
       sv += v;
       stt += t * t;
@@ -173,7 +227,7 @@ export function curvaDino(a, massa) {
       n++;
     }
     const ac = (n * stv - st * sv) / (n * stt - st * st || 1),
-      v = (a[i][1] * k) / 3.6,
+      v = vel(a[i]),
       F = massa * 1.05 * ac + 0.5 * 1.2 * 0.62 * v * v + 0.015 * massa * 9.81,
       kw = (F * v) / 1000;
     if (kw > 0) P.push([a[i][1], kw]);
@@ -187,7 +241,7 @@ export function curvaDino(a, massa) {
     .map(Number)
     .sort((x, y) => x - y)
     .map(r => {
-      const kw = B[r].reduce((s, x) => s + x, 0) / B[r].length / 0.85;
+      const kw = B[r].reduce((s, x) => s + x, 0) / B[r].length / (auto ? 0.8 : 0.85);
       return { r, cv: kw * 1.36, nm: (kw * 9549) / r };
     });
   if (c.length < 3) return null;
@@ -212,7 +266,7 @@ ouve('dado', k => {
   dino.am.push([performance.now() / 1000, r, v]);
   if (r >= 6400 || (!fundo && dino.am.length > 6) || performance.now() - dino.t0 > 25000) {
     rodizio.so = null;
-    const R = curvaDino(dino.am, aj.massa || 1530);
+    const R = curvaDino(dino.am, aj.massa || 1530, ehAutomatico() && !ehDemo());
     dino.fase = 'off';
     if (!R) dino.erro = 'Puxada curta demais. Segure o pé no fundo por mais tempo, até perto de 6.000 rpm.';
     else {

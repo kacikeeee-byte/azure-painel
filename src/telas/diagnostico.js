@@ -16,7 +16,9 @@ import { ouve } from '../nucleo/eventos.js';
 import { ler, gravacoes, EH_E46 } from '../nucleo/armazem.js';
 import { le, nivel, ligado, normalAgora, foraDoNormal, existe, situacao, con, ehDemo } from '../nucleo/estado.js';
 import { CANAIS, ORDEM, SITUACAO } from '../carro/canais.js';
+import { origem } from '../carro/origem.js';
 import { saude, corNota } from '../carro/saude.js';
+import { passado } from '../carro/guardian.js';
 import { avisos, limpaAvisos } from '../carro/vigias.js';
 import { leCodigos, apagaCodigos, lePrograma, leFoto, leTanque, descreve, dica } from '../carro/falhas.js';
 import { TESTES, ultimoTeste, termo, comecaTermo, paraTermo } from '../carro/testes.js';
@@ -26,23 +28,32 @@ import { caboAtual, elmAtual, ligaVgate, ligaCabo } from '../carro/conexao.js';
 import { temCabo } from '../carro/ds2.js';
 import { gravando, tempoGravado } from '../carro/gravador.js';
 import { afer, comecaAfer, paraAfer } from '../carro/gps.js';
+import { ehAutomatico } from '../carro/motor.js';
 import { tela, volta as sobe, ir, abre, atual } from './rotas.js';
-import { acao, botao, pedeCarro, linha, lista, secao, segs, vazio, diz, confirma, chave, opcoes } from './ui.js';
+import {
+  acao,
+  botao,
+  pedeCarro,
+  linha,
+  lista,
+  secao,
+  segs,
+  vazio,
+  diz,
+  confirma,
+  chave,
+  opcoes,
+  folha,
+  fechaFolha,
+} from './ui.js';
 import { traca, limites, sobDedo, maisPerto } from './grafico.js';
 import { roda } from './testar.js';
+import { cartao } from './guardian.js';
 import { reve } from './painel/index.js';
 
 export const itens = L => lista(L.map(x => linha({ t: esc(x.t), d: x.d ? esc(x.d) : '', st: x.nv || '' })));
 
 /* ---------- tela principal ---------- */
-function cabeca() {
-  const s = saude();
-  if (s.nota == null)
-    return `<div class="heroi"><h2>Saúde do motor</h2>${segs(0)}<p>A nota aparece depois de ler os códigos e fazer um teste guiado ou uma viagem conectado.</p></div>`;
-  const p = s.pior,
-    bom = p && p.p / p.max >= 0.8;
-  return `<button class="heroi nota" data-ir="diagnostico/nota"><span class="gd">${s.nota}<small>de 100</small></span>${segs(s.nota / 100, corNota(s.nota))}<span class="tx">${bom ? 'Nada fora do normal no que já foi medido.' : `<b>${p.n}:</b> ${p.tx}`}</span></button>`;
-}
 function listaAvisos() {
   return avisos.length
     ? secao(
@@ -55,14 +66,15 @@ const fora = () => ORDEM.filter(k => le(k) != null && (nivel(k) || foraDoNormal(
 tela('diagnostico', {
   titulo: 'Diagnóstico',
   html: () => {
-    const c = ler('ultDtc'),
+    const c = passado('ultDtc'),
       n = c && c.c ? c.c.length : null,
       f = fora().length,
+      s = saude(),
       t = Object.keys(TESTES)
         .map(ultimoTeste)
         .filter(Boolean)
         .sort((a, b) => b.d - a.d)[0];
-    return `<div id="dTopo">${cabeca()}</div><div id="dAv">${listaAvisos()}</div>${secao(
+    return `<div id="dTopo">${cartao()}</div><div id="dAv">${listaAvisos()}</div>${secao(
       '',
       lista([
         linha({
@@ -78,10 +90,16 @@ tela('diagnostico', {
           v: `<span id="dFora">${!ligado() ? '' : f ? f + ' fora do normal' : 'tudo normal'}</span>`,
         }),
         linha({
-          i: 'desempenho',
+          i: 'certo',
           t: 'Testes guiados',
           ir: 'diagnostico/testes',
           v: t ? quando(t.d).split(',')[0] : 'nenhum',
+        }),
+        linha({
+          i: 'desempenho',
+          t: 'Saúde do motor',
+          ir: 'diagnostico/nota',
+          v: s.nota == null ? 'sem nota' : `${s.nota} de 100`,
         }),
         linha({ i: 'gravar', t: 'Gravações', ir: 'diagnostico/gravacoes' }),
         linha({ i: 'cabo', t: 'Cabo K+DCAN', ir: 'diagnostico/cabo', v: caboAtual() ? 'conectado' : '' }),
@@ -90,7 +108,8 @@ tela('diagnostico', {
     )}`;
   },
   depois: () => {
-    let n = 0;
+    let n = 0,
+      ant = '';
     const a = ouve('aviso', () => {
         const e = $('#dAv');
         if (e) e.innerHTML = listaAvisos();
@@ -99,10 +118,9 @@ tela('diagnostico', {
         const e = $('#dFora'),
           f = fora().length;
         if (e) e.textContent = !ligado() ? '' : f ? f + ' fora do normal' : 'tudo normal';
-        if (++n % 5 === 0) {
-          const t = $('#dTopo');
-          if (t) t.innerHTML = cabeca();
-        }
+        const t = $('#dTopo'),
+          h = t && ++n % 2 === 0 ? cartao() : null;
+        if (h && h !== ant) t.innerHTML = ant = h;
       });
     return () => {
       a();
@@ -312,11 +330,18 @@ acao({
 });
 
 /* ---------- leituras ---------- */
-const canaisVivos = () => ORDEM.filter(k => !CANAIS[k].cabo || caboAtual() || existe(k));
+/* leituras do carro de um lado, contas do app do outro, e o que não existe com o motivo */
+const canaisDe = (...ts) => ORDEM.filter(k => (!CANAIS[k].raro || existe(k)) && ts.includes(origem(k).t));
 const linhaL = k => {
-  const c = CANAIS[k];
-  return `<button class="ln lei" data-ac="detalhe" data-d="${k}" data-k="${k}"><i class="pt"></i><span class="lt"><b>${c.n}</b><small></small></span><span class="lv"><b>—</b> ${c.u}</span></button>`;
+  const c = CANAIS[k],
+    o = origem(k);
+  return `<button class="ln lei" data-ac="detalhe" data-d="${k}" data-k="${k}"><i class="pt"></i><span class="lt"><b>${c.n}</b>${o.t === 'calc' || o.t === 'est' ? `<em class="og ${o.t}">${o.n}</em>` : ''}<small></small></span><span class="lv"><b>—</b> ${c.u}</span></button>`;
 };
+function gruposL() {
+  const g = (t, L, s) => (L.length ? secao(t, `<div class="lista">${L.map(linhaL).join('')}</div>`, s) : ''),
+    falta = canaisDe('nao');
+  return `${g(con.fonte === 'demo' ? 'Simuladas' : 'Lidas do carro', canaisDe('real', 'sim'))}${g('Contas do app', canaisDe('calc', 'est'), 'Calculado usa só leituras reais. Estimado depende de um valor suposto.')}${falta.length ? secao('Indisponíveis agora', lista(falta.map(k => linha({ t: CANAIS[k].n, d: origem(k).d })))) : ''}`;
+}
 function pintaL() {
   const t = $('#leiS');
   if (!t) return;
@@ -340,16 +365,13 @@ function pintaL() {
 }
 tela('diagnostico/leituras', {
   titulo: 'Leituras',
-  html: () => `<p class="ds" id="leiS"></p><div class="lista" id="leiL">${canaisVivos().map(linhaL).join('')}</div>`,
+  html: () => `<p class="ds" id="leiS"></p><div id="leiL">${gruposL()}</div>`,
   depois: () => {
     pintaL();
-    let n = canaisVivos().length;
+    let ant = gruposL();
     return ouve('segundo', () => {
-      const m = canaisVivos().length;
-      if (m !== n) {
-        n = m;
-        $('#leiL').innerHTML = canaisVivos().map(linhaL).join('');
-      }
+      const h = gruposL();
+      if (h !== ant) $('#leiL').innerHTML = ant = h;
       pintaL();
     });
   },
@@ -405,7 +427,7 @@ tela('diagnostico/teste', {
       on = (ligado() && con.fonte !== 'replay') || (k === 'pt' && con.estado === 'semcarro'),
       off = t.vgate && caboAtual();
     opT[k] = opT[k] || Object.fromEntries((t.op || []).map(o => [o[0], o[3]]));
-    return `<p class="ds">${t.d}</p>${secao('Antes de começar', `<ul class="pts">${t.antes.map(a => `<li>${a}</li>`).join('')}</ul>`)}${t.op ? secao('O que fazer', lista(t.op.map(([o, n, d]) => `<button class="ln" role="switch" aria-checked="${!!opT[k][o]}" data-ac="opTeste" data-d="${k}|${o}"><span class="lt"><b>${n}</b><small>${d}</small></span><i class="cv"></i></button>`))) : ''}
+    return `<p class="ds">${t.d}</p>${secao('Antes de começar', `<ul class="pts">${[...t.antes, ...(ehAutomatico() ? t.antesAuto || [] : [])].map(a => `<li>${a}</li>`).join('')}</ul>`)}${t.op ? secao('O que fazer', lista(t.op.map(([o, n, d]) => `<button class="ln" role="switch" aria-checked="${!!opT[k][o]}" data-ac="opTeste" data-d="${k}|${o}"><span class="lt"><b>${n}</b><small>${d}</small></span><i class="cv"></i></button>`))) : ''}
       <div class="bts" id="tB">${off ? '<p class="ds">Este teste é feito com o Vgate, não com o cabo.</p>' : on ? botao('Começar', 'comecaTeste', { tipo: 'pri', dado: k }) : pedeCarro()}</div>
       ${u ? secao('Resultado, ' + quando(u.d), (u.c ? '<p class="mut">Ar por volta do motor, em % do que entra acima de 3.000 rpm</p><canvas class="gf" id="vaG"></canvas>' : '') + itens(u.itens) + (u.arquivo ? `<div class="bts">${botao('Enviar arquivo', 'enviaTeste', { i: 'envia', dado: k })}</div>` : '')) : ''}`;
   },
@@ -456,7 +478,7 @@ tela('diagnostico/termostato', {
   html: () => {
     const u = ler('ultTermo'),
       a = le('agua');
-    return `<p class="ds">Comece com o motor frio e dirija normalmente. O app acompanha a água por até 30 minutos e diz se o termostato está bom.</p>${termo.on ? `<div class="heroi"><div class="gd"><span id="teV">${fx(a)}</span><small>°C agora</small></div><p id="teT"></p></div><canvas class="gf" id="teG"></canvas><div class="bts">${botao('Parar', 'paraTermo')}</div>` : `<div class="bts">${ligado() ? botao('Começar', 'comecaTermo', { tipo: 'pri' }) : pedeCarro()}</div>`}${u && !termo.on ? secao('Resultado, ' + quando(u.d), itens([{ nv: u.st, t: u.st === 'ok' ? 'Termostato bom' : u.st === 'av' ? 'Vale observar' : 'Termostato com defeito', d: u.tx }]) + (u.pts ? '<canvas class="gf" id="teG"></canvas>' : '')) : ''}`;
+    return `<p class="ds">Comece com o motor frio e dirija normalmente. O app acompanha a água por até 30 minutos e diz se o aquecimento está normal.</p>${termo.on ? `<div class="heroi"><div class="gd"><span id="teV">${fx(a)}</span><small>°C agora</small></div><p id="teT"></p></div><canvas class="gf" id="teG"></canvas><div class="bts">${botao('Parar', 'paraTermo')}</div>` : `<div class="bts">${ligado() ? botao('Começar', 'comecaTermo', { tipo: 'pri' }) : pedeCarro()}</div>`}${u && !termo.on ? secao('Resultado, ' + quando(u.d), itens([{ nv: u.st, t: u.st === 'ok' ? 'Aquecimento normal' : u.st === 'av' ? 'Vale observar' : 'Termostato suspeito', d: u.tx }]) + (u.pts ? '<canvas class="gf" id="teG"></canvas>' : '')) : ''}`;
   },
   depois: () => {
     const f = () => {
@@ -604,7 +626,21 @@ tela('diagnostico/gravacoes', {
     return () => L.forEach(f => f());
   },
 });
-let G = null;
+let G = null,
+  par = null /* a outra gravação, na comparação */,
+  porKm = false;
+/** Eixo de baixo: segundos, ou quilômetros somados pela velocidade. */
+function eixoDe(s) {
+  if (!porKm) return s.rows.map(r => r[0]);
+  const iv = s.k.indexOf('v') + 1;
+  let km = 0,
+    ant = null;
+  return s.rows.map(r => {
+    if (ant && iv) km += ((r[iv] || 0) * Math.min(3, r[0] - ant[0])) / 3600;
+    ant = r;
+    return km;
+  });
+}
 tela('diagnostico/gravacao', {
   titulo: () => (G ? quando(G.d) : 'Gravação'),
   html: () => '<div id="gv"><p class="ds">Abrindo.</p></div>',
@@ -617,7 +653,8 @@ tela('diagnostico/gravacao', {
     });
     return () => {
       vivo = false;
-      G = null;
+      G = par = null;
+      porKm = false;
     };
   },
 });
@@ -629,28 +666,49 @@ function mostraG(s, id) {
     return;
   }
   $('.topo h1').textContent = s.auto ? s.auto.titulo : quando(s.d);
-  const fim = s.rows[s.rows.length - 1][0],
+  const X = eixoDe(s),
+    Y = par ? eixoDe(par) : null,
+    fim = Math.max(X[X.length - 1], Y ? Y[Y.length - 1] : 0),
+    pontos = (g, eixo, k) => {
+      const i = g.k.indexOf(k) + 1;
+      return i ? g.rows.map((r, j) => [eixo[j], r[i]]).filter(p => p[1] != null) : [];
+    },
     ks = s.k.filter(k => CANAIS[k] && s.rows.some(r => r[s.k.indexOf(k) + 1] != null)),
-    S = ks.map(k => ({ k, p: s.rows.map(r => [r[0], r[s.k.indexOf(k) + 1]]).filter(p => p[1] != null) }));
-  let cur = s.auto ? s.auto.t : 0;
-  e.innerHTML = `<p class="ds">${s.auto ? `${maiuscula(quando(+new Date(s.d) + s.auto.t * 1000))}. A linha âmbar é o momento do aviso${s.auto.outros && s.auto.outros.length ? '. Depois veio: ' + esc(s.auto.outros.join(', ').toLowerCase()) : ''}` : dura(fim) + (s.km ? ', ' + fx(s.km, 1) + ' km' : '')}. Passe o dedo nos gráficos para ver os valores no mesmo instante.</p><div class="bts" style="margin:0 0 14px">${botao('Rever no painel', 'reveG', { tipo: 'pri', i: 'toca', dado: id })}${botao('Planilha', 'csvG', { i: 'envia', dado: id })}${botao('Apagar', 'apagaG', { tipo: 'txt', dado: id })}</div><div class="fxs"><div class="fxt" id="gvT">0:00</div>${S.map(x => `<div class="fxl"><span>${CANAIS[x.k].c}</span><b data-k="${x.k}">—</b><canvas data-k="${x.k}"></canvas></div>`).join('')}</div>`;
+    S = ks.map(k => ({ k, p: pontos(s, X, k), q: par ? pontos(par, Y, k) : [] })),
+    aviso = s.auto
+      ? X[
+          Math.max(
+            0,
+            s.rows.findIndex(r => r[0] >= s.auto.t),
+          )
+        ]
+      : null,
+    onde = x => (porKm ? fx(x, 2) + ' km' : cronometro(x));
+  let cur = aviso ?? 0;
+  e.innerHTML = `<p class="ds">${s.auto ? `${maiuscula(quando(+new Date(s.d) + s.auto.t * 1000))}. A linha âmbar é o momento do aviso${s.auto.outros && s.auto.outros.length ? '. Depois veio: ' + esc(s.auto.outros.join(', ').toLowerCase()) : ''}` : dura(s.rows[s.rows.length - 1][0]) + (s.km ? ', ' + fx(s.km, 1) + ' km' : '')}. Passe o dedo nos gráficos para ver os valores no mesmo instante.</p><div class="bts" style="margin:0 0 14px">${botao('Rever no painel', 'reveG', { tipo: 'pri', i: 'toca', dado: id })}${par ? botao('Tirar comparação', 'semPar') : botao('Comparar', 'escolhePar', { dado: id })}${botao('Planilha', 'csvG', { i: 'envia', dado: id })}${botao('Apagar', 'apagaG', { tipo: 'txt', dado: id })}</div>${
+    par
+      ? `<div class="lg-t"><span style="--c:var(--s1)">${quando(s.d)}</span><span style="--c:var(--s2)">${quando(par.d)}</span></div><div class="op" role="radiogroup" style="margin-bottom:12px"><button role="radio" aria-checked="${!porKm}" data-ac="eixoG" data-d="0">Pelo tempo</button><button role="radio" aria-checked="${porKm}" data-ac="eixoG" data-d="1">Pela distância</button></div><p class="ds">${porKm ? 'No mesmo caminho, a distância põe as duas no mesmo ponto da rua.' : 'As duas contam a partir do começo da gravação.'}</p>`
+      : ''
+  }<div class="fxs"><div class="fxt" id="gvT">0:00</div>${S.map(x => `<div class="fxl"><span>${CANAIS[x.k].c}</span><b data-k="${x.k}">—</b><canvas data-k="${x.k}"></canvas></div>`).join('')}</div>`;
   let conv = null;
   const pinta = () => {
-    $('#gvT').textContent = cronometro(cur);
+    $('#gvT').textContent = onde(cur);
     for (const x of S) {
       const c = CANAIS[x.k],
         cv = e.querySelector(`canvas[data-k="${x.k}"]`),
-        y = limites(x.p, { minimo: (c.max - c.min) * 0.08 }),
-        q = maisPerto(x.p, cur);
+        y = limites([...x.p, ...x.q], { minimo: (c.max - c.min) * 0.08 }),
+        q = maisPerto(x.p, cur),
+        o = x.q.length ? maisPerto(x.q, cur) : null;
       conv = traca(cv, {
-        series: [{ p: x.p, furo: 15 }],
+        series: [{ p: x.p, furo: porKm ? 0 : 15 }, ...(x.q.length ? [{ p: x.q, furo: porKm ? 0 : 15 }] : [])],
         x: [0, fim],
         y,
         cur,
         eixos: false,
-        marca: s.auto ? s.auto.t : null,
+        marca: aviso,
       });
-      e.querySelector(`b[data-k="${x.k}"]`).innerHTML = `${fx(q && q[1], c.d)} <em>${c.u}</em>`;
+      e.querySelector(`b[data-k="${x.k}"]`).innerHTML =
+        `${fx(q && q[1], c.d)}${par ? `<i>${fx(o && o[1], c.d)}</i>` : ''} <em>${c.u}</em>`;
     }
   };
   let pd = 0;
@@ -679,6 +737,38 @@ function mostraG(s, id) {
   );
 }
 acao({
+  async escolhePar(e, id) {
+    const L = (await gravacoes.lista()).filter(g => String(g.id) !== String(id));
+    folha(
+      'Comparar com',
+      L.length
+        ? lista(
+            L.slice(0, 20).map(g =>
+              linha({
+                t: g.auto ? esc(g.auto.titulo) : quando(g.d),
+                d: [g.auto ? quando(g.d) : '', dura(g.s), g.km ? fx(g.km, 1) + ' km' : ''].filter(Boolean).join(', '),
+                ac: 'comPar',
+                dado: String(g.id),
+              }),
+            ),
+          )
+        : '<p>Só existe esta gravação. Grave outra vez o mesmo trecho para comparar.</p>',
+    );
+  },
+  async comPar(e, id) {
+    par = await gravacoes.le(id);
+    fechaFolha();
+    if (G) mostraG(G, G.id);
+  },
+  semPar() {
+    par = null;
+    porKm = false;
+    mostraG(G, G.id);
+  },
+  eixoG(e, d) {
+    porKm = d === '1';
+    mostraG(G, G.id);
+  },
   async reveG(e, id) {
     const s = await gravacoes.le(id);
     if (s) {

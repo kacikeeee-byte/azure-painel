@@ -15,8 +15,14 @@ import { leCodigos, contaCodigos, codigosNovos, descreve, dica } from './falhas.
 export const avisos = [];
 const ditos = new Map();
 /** nivel: 'al' perigo, 'av' atenção. `denovo`: minutos até poder repetir.
-    `curto`: o que fazer, em poucas palavras, para ler de relance na faixa. `i`: símbolo. */
-export function avisa(id, nv, titulo, texto, { voz = titulo, denovo = 30, curto = '', i = 'alerta' } = {}) {
+    `curto`: o que fazer, em poucas palavras, para ler de relance na faixa. `i`: símbolo. `quieto`: sem som nem voz. */
+export function avisa(
+  id,
+  nv,
+  titulo,
+  texto,
+  { voz = titulo, denovo = 30, curto = '', i = 'alerta', quieto = false } = {},
+) {
   const t = Date.now();
   if (ditos.has(id) && t - ditos.get(id) < denovo * 60000) return;
   ditos.set(id, t);
@@ -25,9 +31,11 @@ export function avisa(id, nv, titulo, texto, { voz = titulo, denovo = 30, curto 
   if (avisos.length > 40) avisos.pop();
   const v = viagemAtual;
   if (v) v.avisos++;
-  bip(660, 0.18, 0.28, 'sawtooth');
-  setTimeout(() => bip(500, 0.24, 0.28, 'sawtooth'), 220);
-  fala('Atenção. ' + voz);
+  if (!quieto) {
+    bip(660, 0.18, 0.28, 'sawtooth');
+    setTimeout(() => bip(500, 0.24, 0.28, 'sawtooth'), 220);
+    fala('Atenção. ' + voz);
+  }
   emite('aviso', a);
 }
 export function limpaAvisos() {
@@ -424,8 +432,8 @@ ouve('segundo', async () => {
           avisa(
             'cat' + n,
             'av',
-            `Catalisador fraco, banco ${n}`,
-            'A sonda depois do catalisador oscila quase igual à de antes nas últimas 3 medições.',
+            `Catalisador em atenção, banco ${n}`,
+            'A sonda depois do catalisador oscila quase igual à de antes nas últimas 3 medições. Pode ser o catalisador perdendo eficiência, mas vazamento no escape e sonda cansada dão o mesmo sinal.',
             { denovo: 1440, curto: 'Veja em Diagnóstico.', i: 'motor' },
           );
       }

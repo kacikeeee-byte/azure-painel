@@ -187,16 +187,18 @@ export function traca(
       ant = p[0];
     }
     c.stroke();
-    const ponto = p => {
+    const ponto = (p, miudo) => {
       c.beginPath();
-      c.arc(X(p[0]), Y(limita(p[1], y[0], y[1])), 4.5, 0, 7);
+      c.arc(X(p[0]), Y(limita(p[1], y[0], y[1])), miudo ? 3.5 : 4.5, 0, 7);
       c.fillStyle = cor;
       c.fill();
+      /* o contorno solta o ponto do fundo; numa fila de pontos ele picotaria a linha */
+      if (miudo) return;
       c.lineWidth = 2;
       c.strokeStyle = C.fundo;
       c.stroke();
     };
-    if (s.pontos) P.forEach(ponto);
+    if (s.pontos) P.forEach(p => ponto(p, true));
     else if (cur != null) {
       const p = maisPerto(s.p, cur);
       if (p) ponto(p);

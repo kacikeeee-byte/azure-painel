@@ -1,17 +1,18 @@
 /* Nota de saúde do motor, de 0 a 100, com o que pesou em cada item. Tempo de aquecimento em minutos. */
-import { ler, EH_E46 } from '../nucleo/armazem.js';
+import { EH_E46 } from '../nucleo/armazem.js';
 import { le, ligado } from '../nucleo/estado.js';
 import { fx } from '../nucleo/util.js';
 import { notaBat } from './vigias.js';
 import { caboAtual } from './conexao.js';
+import { passado } from './guardian.js';
 
 export function saude() {
   const it = [],
-    vs = ler('viagens', []).slice(0, 5),
+    vs = passado('viagens', []).slice(0, 5),
     lt = vs.flatMap(v => [v.lt1, v.lt2]).filter(x => x != null),
-    dtc = ler('ultDtc'),
-    len = ler('lenta', [])[0],
-    pt = ler('guiados', []).find(t => t.tipo === 'pt'),
+    dtc = passado('ultDtc'),
+    len = passado('lenta', [])[0],
+    pt = passado('guiados', []).find(t => t.tipo === 'pt'),
     fr = vs.filter(v => v.aqu != null);
   const add = (n, p, max, tx, ir) => it.push({ n, p: Math.max(0, Math.min(max, p)), max, tx, ir });
   if (lt.length) {
@@ -77,7 +78,7 @@ export function saude() {
       'diagnostico/testes',
     );
   }
-  const br = ler('batRep', [])[0];
+  const br = passado('batRep', [])[0];
   if (br && Date.now() - br.d < 14 * 864e5) {
     const n = notaBat(br.v);
     add(
@@ -96,10 +97,15 @@ export function saude() {
         'Radiador',
         3,
         10,
-        `Motor a ${Math.round(ag)} °C e água voltando a ${Math.round(rd)} °C: termostato fechado ou radiador entupido.`,
+        `Motor a ${Math.round(ag)} °C e água voltando a ${Math.round(rd)} °C: pode ser termostato fechado ou radiador entupido.`,
       );
     else if (ag < 80 && rd > ag - 8 && (le('v') || 0) > 20)
-      add('Radiador', 5, 10, 'Água do radiador quase igual à do motor ainda frio: termostato pode estar preso aberto.');
+      add(
+        'Radiador',
+        5,
+        10,
+        'Água do radiador quase igual à do motor ainda frio: o termostato pode estar preso aberto.',
+      );
     else if (ag >= 85) add('Radiador', 10, 10, `Motor a ${Math.round(ag)} °C, radiador a ${Math.round(rd)} °C.`);
   }
   const tot = it.reduce((s, x) => s + x.max, 0),

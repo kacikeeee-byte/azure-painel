@@ -184,6 +184,7 @@ async function conecta(g, calado) {
 }
 function entrou(calado) {
   releFator();
+  con.coletor = null;
   mudaCon({ estado: 'on', erro: null, etapa: '' });
   emite('entrou', calado);
   if (!calado) fala(con.fonte === 'cabo' ? 'Central do motor conectada pelo cabo' : 'Painel conectado');
@@ -276,6 +277,7 @@ async function laco(g, e, comCarro) {
       if (!viva()) break;
       if (b) {
         const q = PIDS[p];
+        if (p === '0B') con.coletor = 'real';
         if (q) poe(q[0], q[1](b), vidaDe(q[0]));
         else if (rodizio.aoExtra) rodizio.aoExtra(p, b);
         contaLeitura();

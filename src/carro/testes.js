@@ -7,6 +7,7 @@ import { espera, fx, sinal, media, desvio, limita } from '../nucleo/util.js';
 import { fala, bip } from '../nucleo/voz.js';
 import { ORDEM } from './canais.js';
 import { elmAtual, caboAtual, exclusivo, motorista, rodizio } from './conexao.js';
+import { ehAutomatico } from './motor.js';
 import { hexa } from './ds2.js';
 import { gps, quer, larga, gpsVivo } from './gps.js';
 import { leSondas, analisaSondas } from './vigias.js';
@@ -143,10 +144,10 @@ async function checkup(R) {
       tx = 'Dentro do normal: ' + q;
     if (l > 10 && a != null && l - a >= 5) {
       nv = 'al';
-      tx = `${q} Pobre na lenta e melhor em alta é o padrão de ar falso: sanfona, mangueiras de vácuo, junta do coletor ou respiro do cárter.`;
+      tx = `${q} Pobre na lenta e melhor em alta costuma ser ar falso: confira sanfona, mangueiras de vácuo, junta do coletor e respiro do cárter.`;
     } else if (l > 10) {
       nv = 'al';
-      tx = `${q} Pobre nos dois regimes aponta para sensor MAF sujo ou pressão de combustível baixa.`;
+      tx = `${q} Pobre nos dois regimes costuma ser sensor MAF sujo ou pressão de combustível baixa.`;
     } else if (l < -10 || (a != null && a < -10)) {
       nv = 'al';
       tx = `${q} Rica: procure bico pingando, pressão alta ou MAF lendo a mais.`;
@@ -266,7 +267,7 @@ async function bateria(R) {
           ? 'Bem carregada.'
           : vr >= 12.1
             ? 'Carga parcial. Rode mais tempo ou use um carregador.'
-            : 'Descarregada ou no fim da vida.',
+            : 'Descarregada, ou pode estar no fim da vida.',
       ),
     );
     if (sumiu)
@@ -274,7 +275,7 @@ async function bateria(R) {
         item(
           'al',
           'O adaptador reiniciou na partida',
-          'A tensão caiu tanto que o Vgate desligou por um instante. É sinal de bateria fraca ou mau contato nos cabos e no aterramento.',
+          'A tensão caiu tanto que o Vgate desligou por um instante. Pode ser bateria fraca ou mau contato nos cabos e no aterramento.',
         ),
       );
     else
@@ -285,8 +286,8 @@ async function bateria(R) {
           vmin >= 10
             ? 'Bateria e motor de arranque saudáveis.'
             : vmin >= 9.6
-              ? 'No limite. A bateria está envelhecendo.'
-              : 'Bateria fraca, ou cabos e aterramento com mau contato. Pode não pegar num dia frio.',
+              ? 'No limite. Pode ser a bateria envelhecendo.'
+              : 'Pode ser bateria fraca, ou cabos e aterramento com mau contato. Num dia frio pode não pegar.',
         ),
       );
     if (vc != null)
@@ -309,7 +310,7 @@ async function bateria(R) {
           vl >= 13.2
             ? 'O alternador dá conta de toda a carga.'
             : vl >= 12.8
-              ? 'Cai sob carga: alternador cansado ou correia escorregando.'
+              ? 'Cai sob carga: pode ser alternador cansado ou correia escorregando.'
               : 'O alternador não dá conta e a bateria está sendo gasta com o carro ligado.',
         ),
       );
@@ -368,7 +369,7 @@ async function sondas(R) {
             ? 'A sonda de depois está estável, como deve ser.'
             : b.idx <= 0.6
               ? 'A sonda de depois oscila um pouco. Acompanhe.'
-              : 'A sonda de depois oscila quase igual à de antes: catalisador fraco.',
+              : 'A sonda de depois oscila quase igual à de antes. Pode ser o catalisador perdendo eficiência; vazamento no escape dá o mesmo sinal.',
         ),
       );
     return L;
@@ -645,10 +646,14 @@ async function vanos(R) {
   try {
     for (let n = 0; n < 3 && !D; n++) {
       rodizio.so = ['r', 'v', 'r', 'acel'];
-      R.passo(n ? 'Vamos de novo' : 'Rode abaixo de 1.800 rpm', 'Em 2ª ou 3ª marcha, numa reta livre.', {
-        demo: { puxa: 0 },
-        prog: 0.1,
-      });
+      R.passo(
+        n ? 'Vamos de novo' : 'Rode abaixo de 1.800 rpm',
+        ehAutomatico() ? 'Em 2ª, no modo manual do câmbio, numa reta livre.' : 'Em 2ª ou 3ª marcha, numa reta livre.',
+        {
+          demo: { puxa: 0 },
+          prog: 0.1,
+        },
+      );
       let ok = 0;
       while (ok < 5) {
         await R.dorme(250);
@@ -663,7 +668,7 @@ async function vanos(R) {
             : v <= 12
               ? 'Ande um pouco mais.'
               : r >= 1950
-                ? 'Rotação alta. Passe uma marcha acima.'
+                ? 'Rotação alta. Alivie o pé ou passe uma marcha acima.'
                 : 'Acelere um pouco.',
         });
       }
@@ -719,7 +724,7 @@ async function vanos(R) {
         ? 'O motor enche bem desde baixo. Sem sinal de vedação gasta no VANOS.'
         : q >= 78
           ? 'Um pouco fraco embaixo. Repita outro dia, no mesmo lugar: se cair com o tempo, pode ser a vedação do VANOS começando a gastar.'
-          : 'Fraco embaixo e forte em cima é o padrão de vedação gasta no VANOS. Confirme na oficina: ar falso também tira força em baixa.',
+          : 'Fraco embaixo e forte em cima costuma ser vedação gasta no VANOS. Confirme na oficina: ar falso também tira força em baixa.',
     ),
   );
   if (D.salto >= 10)
@@ -781,7 +786,10 @@ export const TESTES = {
     antes: [
       'Motor quente e uma reta livre, sem trânsito. Em 2ª marcha não passa de 70 km/h.',
       'Respeite o limite da via. A voz guia: não olhe para a tela.',
-      'No automático, use o modo manual e pare antes do fim do pedal, para ele não reduzir.',
+    ],
+    antesAuto: [
+      'Câmbio automático: use o modo manual, em 2ª. Sem modo manual, ponha a alavanca em 2.',
+      'Pise fundo, mas pare antes do clique no fim do pedal: ele manda o câmbio reduzir e estraga o teste.',
     ],
     roda: vanos,
   },
@@ -817,7 +825,7 @@ ouve('segundo', () => {
   let nv, tx;
   if (!p80) {
     nv = 'al';
-    tx = `Em ${fx(m)} minutos a água não chegou a 80 °C (máxima ${fx(mx)} °C). Termostato provavelmente travado aberto.`;
+    tx = `Em ${fx(m)} minutos a água não chegou a 80 °C (máxima ${fx(mx)} °C). O termostato pode estar travado aberto.`;
   } else if (p80[0] > 13) {
     nv = 'av';
     tx = `Levou ${fx(p80[0], 1)} min para chegar a 80 °C. Está lento: o termostato pode estar abrindo cedo.`;

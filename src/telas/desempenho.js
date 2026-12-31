@@ -1,9 +1,10 @@
 /* Aba Desempenho: medições, dinamômetro e pista. */
-import { $, fx, milhar, quando, volta as tempo, sinal, limita } from '../nucleo/util.js';
+import { $, fx, milhar, quando, maiuscula, volta as tempo, sinal, limita } from '../nucleo/util.js';
 import { ouve } from '../nucleo/eventos.js';
 import { ler, guardar, aj } from '../nucleo/armazem.js';
 import { le, ligado, con } from '../nucleo/estado.js';
 import { TIPOS, med, arma, cancela, melhorDe, dino, armaDino, paraDino } from '../carro/medidas.js';
+import { ehAutomatico } from '../carro/motor.js';
 import {
   vt,
   marcaLinha,
@@ -15,6 +16,7 @@ import {
   ligaG,
   paraG,
   retomaG,
+  temCurva,
   zeraG,
   fantasma,
 } from '../carro/pista.js';
@@ -24,7 +26,8 @@ import { acao, botao, pedeCarro, linha, lista, secao, vazio, diz, confirma } fro
 import { traca, sobDedo, maisPerto } from './grafico.js';
 import { nums } from './carro.js';
 
-const s2 = t => fx(t, 1) + ' s';
+const s2 = t => fx(t, 1) + ' s',
+  margemDe = x => `± ${fx(Math.max(0.1, x.m), 1)}`;
 const pronto = () => ligado() && con.fonte !== 'replay';
 const AVISO =
   '<p class="ds" style="margin-top:28px">Meça em lugar fechado ou pista. Na rua, respeite o limite e deixe a voz avisar em vez de olhar a tela.</p>';
@@ -37,13 +40,13 @@ tela('desempenho', {
     return `${secao(
       'Medições',
       lista(
-        ['0100', '60120', '1000', '402'].map(k => {
+        ['0100', '60120', '100200', '1000', '402'].map(k => {
           const t = TIPOS[k],
             b = melhorDe(k);
           return linha({
             t: t.n,
             d: b ? 'Melhor, ' + quando(b.d).split(',')[0] : t.como,
-            v: b ? s2(b.t) : '',
+            v: b ? s2(b.t) + (b.m ? ` <span class="mut">${margemDe(b)}</span>` : '') : '',
             ir: 'desempenho/medir/' + k,
           });
         }),
@@ -59,20 +62,39 @@ const fraseMed = (k, m) => {
   if (m.fase === 'fim') return m.res.rec ? 'Seu melhor tempo até agora.' : 'Medição guardada.';
   if (m.fase === 'medindo') return 'Medindo.';
   if (k === '0100' || k === '402') return m.pronto ? 'Pronto. Pode acelerar.' : 'Pare o carro por completo.';
-  if (k === '60120') return m.pronto && (v || 0) < 60 ? 'Pronto. Acelere até 120.' : 'Reduza para menos de 60 km/h.';
+  const T = TIPOS[k];
+  if (T.de) return m.pronto && (v || 0) < T.de ? `Pronto. Acelere até ${T.ate}.` : `Reduza para menos de ${T.de} km/h.`;
   return (v || 0) >= 100 ? 'Pronto. Pode frear.' : 'Passe de 100 km/h.';
 };
+/* qual medição da lista está aberta no gráfico (0 = a última) */
+let vista = 0,
+  vistaDe = null;
+/* com a margem conhecida, a segunda casa seria enfeite */
+const tempoDe = x => (x.m ? `${fx(x.t, 1)} ${margemDe(x)}` : fx(x.t, 2));
 tela('desempenho/medir', {
   titulo: k => (TIPOS[k] ? TIPOS[k].n : 'Medição'),
   html: k => {
     const T = TIPOS[k];
     if (!T) return vazio('Medição não encontrada', 'Volte e escolha outra.');
+    if (vistaDe !== k) [vista, vistaDe] = [0, k];
     const L = ler('recordes', {})[k] || [],
       b = melhorDe(k),
-      on = med && med.tipo === k;
-    return `<div class="heroi"><div class="gd" id="mdV">${on && med.fase === 'fim' ? fx(med.res.t, 1) : '—'}<small>${on && med.fase !== 'fim' ? 'km/h' : 'segundos'}</small></div><p id="mdT">${on ? fraseMed(k, med) : T.como}</p></div><div class="bts">${!pronto() ? pedeCarro() : on && med.fase !== 'fim' ? botao('Cancelar', 'cancelaMed') : botao(on ? 'Medir de novo' : 'Preparar', 'armaMed', { tipo: 'pri', dado: k })}</div>
-      ${b ? secao('Melhor', nums([['Tempo', fx(b.t, 2), 's'], b.vf && ['Velocidade no fim', fx(b.vf), 'km/h'], b.dist && ['Distância', fx(b.dist), 'm'], ['Quando', quando(b.d).split(',')[0]]])) : ''}${L.length ? secao('Últimas', lista(L.slice(0, 12).map(x => linha({ t: quando(x.d), d: [x.vf ? fx(x.vf) + ' km/h no fim' : '', x.dist ? fx(x.dist) + ' m' : ''].filter(Boolean).join(', '), v: fx(x.t, 2) + ' s' }))) + `<div class="bts">${botao('Apagar tempos', 'apagaTempos', { tipo: 'txt', dado: k })}</div>`) : ''}
-      <p class="ds" style="margin-top:24px">O carro informa a velocidade poucas vezes por segundo. O app calcula o instante exato entre duas leituras; conte com cerca de 0,2 s de margem.</p>`;
+      on = med && med.tipo === k,
+      fim = on && med.fase === 'fim',
+      a = fim && vista === 0 ? med.res : L[vista],
+      livre = !on || fim,
+      h = livre && a,
+      frase = !h
+        ? on
+          ? fraseMed(k, med)
+          : T.como
+        : fim && vista === 0
+          ? fraseMed(k, med)
+          : `${maiuscula(quando(h.d))}.${b && h.d !== b.d ? ` ${fx(h.t - b.t, 1)} s acima da melhor.` : ' É a melhor até agora.'}`;
+    return `<div class="heroi"><div class="gd" id="mdV">${h ? fx(h.t, 1) : '—'}<small>${!livre ? 'km/h' : h && h.m ? margemDe(h) + ' s' : 'segundos'}</small></div><p id="mdT">${frase}</p></div><div class="bts">${!pronto() ? pedeCarro() : on && !fim ? botao('Cancelar', 'cancelaMed') : botao(on ? 'Medir de novo' : 'Preparar', 'armaMed', { tipo: 'pri', dado: k })}</div>
+      ${livre && a && a.c && a.c.length > 3 ? `<p class="mut" id="mdC" style="margin-top:22px;min-height:1.4em"></p><canvas class="gf" id="mdG"></canvas>${b && b.c && b.d !== a.d ? `<div class="lg-t"><span style="--c:var(--s1)">${quando(a.d)}</span><span style="--c:var(--s2)">Melhor, ${tempoDe(b)} s</span></div>` : ''}` : ''}
+      ${b ? secao('Melhor', nums([['Tempo', tempoDe(b), 's'], b.vf && ['Velocidade no fim', fx(b.vf), 'km/h'], b.dist && ['Distância', fx(b.dist), 'm'], ['Quando', quando(b.d).split(',')[0]]])) : ''}${L.length ? secao('Últimas', lista(L.slice(0, 12).map((x, i) => linha({ t: quando(x.d), d: [x.vf ? fx(x.vf) + ' km/h no fim' : '', x.dist ? fx(x.dist) + ' m' : '', x === a || (fim && i === 0 && vista === 0) ? 'no gráfico' : ''].filter(Boolean).join(', '), v: tempoDe(x) + ' s', ...(x.c ? { ac: 'verTempo', dado: String(i) } : {}) }))) + `<div class="bts">${botao('Apagar tempos', 'apagaTempos', { tipo: 'txt', dado: k })}</div>`, L.some(x => x.c) && L.length > 1 ? 'Toque numa medição para comparar com a melhor.' : '') : ''}
+      <p class="ds" style="margin-top:24px">A margem sai desta conta: o carro informa a velocidade em números inteiros e ${con.hz ? 'agora vêm ' + fx(con.hz, 0) + ' leituras por segundo' : 'poucas vezes por segundo'}. O velocímetro também pode marcar um pouco a mais: confira em Diagnóstico, Velocímetro e GPS.</p>`;
   },
   depois: (t, k) => {
     const havia = pronto();
@@ -83,9 +105,11 @@ tela('desempenho/medir', {
       $('#mdT').textContent = fraseMed(k, med);
     };
     f();
+    grafMed(k);
     const L = [
       ouve('quarto', f),
       ouve('medida', () => {
+        vista = 0;
         if (atual && atual.k === 'desempenho/medir') abre();
       }),
       ouve('conexao', () => {
@@ -96,8 +120,47 @@ tela('desempenho/medir', {
     return () => L.forEach(x => x());
   },
 });
+/** Velocidade desta medição e da melhor, no mesmo tempo. O dedo mostra as duas no mesmo instante. */
+function grafMed(k) {
+  const cv = $('#mdG');
+  if (!cv) return;
+  const L = ler('recordes', {})[k] || [],
+    a = med && med.tipo === k && med.fase === 'fim' && vista === 0 ? med.res : L[vista],
+    b = melhorDe(k),
+    par = b && b.c && b.d !== a.d ? b : null,
+    S = [a, par].filter(Boolean),
+    fimX = Math.max(...S.map(x => x.c[x.c.length - 1][0])),
+    topo = Math.max(...S.flatMap(x => x.c.map(p => p[1])));
+  let cur = null,
+    conv = null;
+  const f = () => {
+    if (!$('#mdG')) return;
+    conv = traca(cv, {
+      series: S.map(x => ({ p: x.c, fim: 1 })),
+      x: [0, fimX],
+      y: [0, topo * 1.06],
+      rx: v => fx(v, 0) + ' s',
+      cur,
+    });
+    const v = x => fx(maisPerto(x.c, cur)[1]);
+    $('#mdC').textContent =
+      cur == null
+        ? 'Velocidade, em km/h'
+        : `Aos ${fx(cur, 1)} s: ${v(a)} km/h${par ? `, contra ${v(par)} na melhor` : ''}`;
+  };
+  sobDedo(cv, px => {
+    cur = px == null || !conv ? null : conv(px);
+    f();
+  });
+  f();
+}
 acao({
+  verTempo(e, i) {
+    vista = +i;
+    abre();
+  },
   armaMed(e, k) {
+    vista = 0;
     arma(k);
   },
   cancelaMed() {
@@ -138,7 +201,7 @@ tela('desempenho/dino', {
               ['Potência', fx(R.pc), `cv a ${milhar(R.pr)} rpm`],
               ['Torque', fx(R.tn), `Nm a ${milhar(R.tr)} rpm`],
             ])}`
-          : '<p class="ds">Numa reta plana e vazia, em 3ª marcha abaixo de 2.000 rpm, pise fundo até perto de 6.000 rpm. O app calcula a potência pela aceleração.</p>'
+          : `<p class="ds">Numa reta plana e fechada, em 3ª marcha${ehAutomatico() ? ' no modo manual do câmbio,' : ''} abaixo de 2.000 rpm, pise fundo até perto de 6.000 rpm. O app calcula a potência pela aceleração.</p>${ehAutomatico() ? '<p class="ds">Pare antes do clique no fim do pedal, para o câmbio não reduzir. Abaixo de 2.500 rpm o conversor multiplica o torque e a curva sai alta demais.</p>' : ''}`
     }
       ${dino.erro ? `<p class="msg av">${dino.erro}</p>` : ''}<div class="bts">${!pronto() ? pedeCarro() : on ? botao('Cancelar', 'paraDino') : botao(R ? 'Nova puxada' : 'Preparar', 'armaDino', { tipo: 'pri' })}</div>
       ${R && !on ? `<p class="mut" id="diC" style="margin-top:20px;min-height:1.4em">Potência, em cv</p><canvas class="gf" id="diP"></canvas><p class="mut">Torque, em Nm</p><canvas class="gf" id="diN" style="height:150px"></canvas>${an ? `<div class="lg-t"><span style="--c:var(--s1)">${quando(R.d)}</span><span style="--c:var(--s2)">${quando(an.d)}</span></div>` : ''}` : ''}
@@ -185,7 +248,7 @@ tela('desempenho/dino', {
         $('#diT').textContent =
           dino.fase === 'gravando'
             ? 'Medindo. Segure o pé no fundo.'
-            : 'Em 3ª marcha, abaixo de 2.000 rpm, pise fundo.';
+            : `Em 3ª marcha${ehAutomatico() ? ', no modo manual' : ''}, abaixo de 2.000 rpm, pise fundo.`;
       }
     };
     q();
@@ -215,7 +278,7 @@ tela('desempenho/voltas', {
       ['Velocidade', '<span id="vtV">—</span>', 'km/h'],
     ],
   )}<canvas class="gf" id="vtM" style="height:220px"></canvas>
-    ${vt.voltas.length ? secao('Nesta sessão', lista(vt.voltas.map((t, i) => linha({ t: `Volta ${vt.voltas.length - i}`, v: tempo(t), st: vt.melhor && t === vt.melhor.t ? 'ok' : null }))) + `<div class="bts">${botao('Zerar sessão', 'zeraVoltas', { tipo: 'txt' })}</div>`) : ''}${vt.melhor ? `<div class="bts">${botao('Apagar melhor volta', 'apagaMelhor', { tipo: 'txt' })}</div>` : ''}<p class="ds">Pare sobre a linha de largada ou passe por ela e toque em marcar. O cronômetro dispara sozinho a cada passagem no mesmo sentido.</p>`,
+    ${vt.voltas.length ? secao('Nesta sessão', lista(vt.voltas.map((t, i) => linha({ t: `Volta ${vt.voltas.length - i}`, v: tempo(t), st: vt.melhor && t === vt.melhor.t ? 'ok' : null }))) + `<div class="bts">${botao('Zerar sessão', 'zeraVoltas', { tipo: 'txt' })}</div>`) : ''}${vt.melhor ? `<div class="bts">${botao('Apagar melhor volta', 'apagaMelhor', { tipo: 'txt' })}</div>` : ''}<p class="ds">Pare sobre a linha de largada ou passe por ela e toque em marcar. O cronômetro dispara sozinho a cada passagem no mesmo sentido.</p><p class="ds">Precisão: uns 0,3 s para mais ou para menos em cada volta. O GPS do celular manda uma posição por segundo, e o app calcula o instante da passagem entre duas delas.</p>`,
   depois: () => {
     vt.on = true;
     quer('voltas');
@@ -358,7 +421,7 @@ acao({
 tela('desempenho/forcag', {
   titulo: 'Força G',
   html: () =>
-    `<canvas class="gf" id="fgC" style="height:min(74vw,46vh,360px)"></canvas><div id="fgN"></div><div class="bts">${g.e || g.cal ? botao('Calibrar de novo', 'ligaG') + botao('Zerar picos', 'zeraG', { tipo: 'txt' }) : botao('Ligar sensores', 'ligaG', { tipo: 'pri' })}</div><p class="ds" style="margin-top:16px">Prenda o celular no suporte e calibre com o carro parado no plano. ${g.e ? 'Se acelerar aparecer como freada, inverta.' : ''}</p>${g.e ? `<div class="bts">${botao('Inverter frente e trás', 'invG', { dado: '1', tipo: 'txt' })}${botao('Inverter lados', 'invG', { dado: '2', tipo: 'txt' })}</div>` : ''}`,
+    `<canvas class="gf" id="fgC" style="height:min(74vw,46vh,360px)"></canvas><div id="fgN"></div><div class="bts">${g.e || g.cal ? botao('Calibrar de novo', 'ligaG') + botao('Zerar picos', 'zeraG', { tipo: 'txt' }) : botao('Ligar sensores', 'ligaG', { tipo: 'pri' })}</div><p class="ds" style="margin-top:16px">${temCurva() ? '' : 'Sem os sensores, frente e trás saem da velocidade do carro e as curvas não aparecem. '}Prenda o celular no suporte e calibre com o carro parado no plano. ${g.e ? 'Se acelerar aparecer como freada, inverta.' : ''}</p>${g.e ? `<div class="bts">${botao('Inverter frente e trás', 'invG', { dado: '1', tipo: 'txt' })}${botao('Inverter lados', 'invG', { dado: '2', tipo: 'txt' })}</div>` : ''}`,
   depois: () => {
     vt.on = true;
     retomaG();
@@ -370,8 +433,8 @@ tela('desempenho/forcag', {
         h = nums([
           ['Acelerando', fx(p.a, 2), 'g'],
           ['Freando', fx(p.f, 2), 'g'],
-          ['Curva à esquerda', fx(p.e, 2), 'g'],
-          ['Curva à direita', fx(p.d, 2), 'g'],
+          ['Curva à esquerda', temCurva() ? fx(p.e, 2) : '—', 'g'],
+          ['Curva à direita', temCurva() ? fx(p.d, 2) : '—', 'g'],
         ]),
         n = $('#fgN');
       if (n.dataset.h !== h) {

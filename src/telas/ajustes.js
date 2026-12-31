@@ -22,7 +22,7 @@ import { LINK_BLUEFY, EH_IOS, temBluetooth } from '../carro/vgate.js';
 import { temCabo } from '../carro/ds2.js';
 import { NOME_CAIXA, tabela, esqueceMarchas, refazMarchas, odometro, COMBUSTIVEL } from '../carro/motor.js';
 import { fala, bip } from '../nucleo/voz.js';
-import { tela, abre } from './rotas.js';
+import { tela, abre, ir } from './rotas.js';
 import {
   acao,
   botao,
@@ -41,7 +41,9 @@ import {
   mudaAj,
 } from './ui.js';
 import { icone } from './icones.js';
-import { TEMAS, CORES, tema, imagem } from './temas.js';
+import { TEMAS, CORES, FUNDOS, NOITE, tema, imagem, fundo } from './temas.js';
+import { MODOS } from './painel/index.js';
+import { itensCustom } from './painel/custom.js';
 import { lista as opcoesCanal } from './detalhe.js';
 import { procuraVersao, versaoPronta } from './atualiza.js';
 
@@ -64,6 +66,7 @@ tela('ajustes', {
   html: () =>
     lista([
       linha({ t: 'Conexão', v: `<span id="ajCon">${est()}</span>`, ir: 'ajustes/conexao' }),
+      linha({ t: 'Modos do painel', v: (MODOS.find(m => m[0] === aj.modo) || MODOS[0])[1], ir: 'ajustes/modos' }),
       linha({ t: 'Aparência', v: TEMAS[tema().id].n, ir: 'ajustes/aparencia' }),
       linha({ t: 'Avisos, voz e troca de marcha', ir: 'ajustes/avisos' }),
       linha({ t: 'Carro e combustível', v: EH_E46 ? 'BMW E46' : esc(PERFIL), ir: 'ajustes/carro' }),
@@ -125,8 +128,21 @@ const mini = (id, t) => {
 const cores = (at, ac, nada) =>
   `<div class="cores" role="radiogroup">${nada ? `<button class="pad" role="radio" aria-checked="${!at}" data-ac="${ac}" data-d="">${nada}</button>` : ''}${CORES.map(([c, n]) => `<button role="radio" aria-checked="${(at || '').toLowerCase() === c.toLowerCase()}" aria-label="${n}" style="--c:${c}" data-ac="${ac}" data-d="${c}"></button>`).join('')}<label title="Outra cor"><input type="color" value="${at || '#3D9BFF'}" data-cor="${ac}" aria-label="Outra cor"></label></div>`;
 /* o que forma um painel salvo */
-const PECAS = ['estilo', 'tema', 'cor', 'agulha', 'heroi', 'troca', 'blocos', 'foco', 'pagina'];
-const ESTILOS = { classico: 'Clássico', arcos: 'Arcos', laminas: 'Lâminas' };
+const PECAS = [
+  'modo',
+  'digital',
+  'tema',
+  'cor',
+  'agulha',
+  'fundo',
+  'heroi',
+  'troca',
+  'blocos',
+  'foco',
+  'custom',
+  'nightCor',
+];
+const nomeModo = k => (MODOS.find(m => m[0] === k) || MODOS[0])[1];
 const paineis = () =>
   secao(
     'Seus painéis',
@@ -134,34 +150,45 @@ const paineis = () =>
       ? lista(
           aj.paineis.map(
             (x, i) =>
-              `<div class="ln"><button class="pn" data-ac="usaPainel" data-d="${i}"><b>${esc(x.n)}</b><small>${TEMAS[x.v.tema] ? TEMAS[x.v.tema].n : ''}, ${ESTILOS[x.v.estilo] || ''}</small></button><button class="ib" data-ac="tiraPainel" data-d="${i}" aria-label="Apagar ${esc(x.n)}">${icone('fecha')}</button></div>`,
+              `<div class="ln"><button class="pn" data-ac="usaPainel" data-d="${i}"><b>${esc(x.n)}</b><small>${nomeModo(x.v.modo)}${TEMAS[x.v.tema] ? ', ' + TEMAS[x.v.tema].n : ''}</small></button><button class="ib" data-ac="tiraPainel" data-d="${i}" aria-label="Apagar ${esc(x.n)}">${icone('fecha')}</button></div>`,
           ),
         )
       : '') + `<div class="bts">${botao('Salvar o painel atual', 'salvaPainel', { i: 'mais' })}</div>`,
-    aj.paineis.length ? '' : 'Guarda estilo, tema, cores e leituras com um nome, para trocar com um toque.',
+    aj.paineis.length ? '' : 'Guarda modo, tema, acabamento, cores e leituras com um nome, para trocar com um toque.',
   );
+/* amostra de um fundo: a mesma imagem do relógio */
+const amostra = id => {
+  const f = fundo(tema(), id);
+  if (!f) return '<span style="--c:#2A2F36;background:radial-gradient(circle at 50% 38%,#20252b,#050607 75%)"></span>';
+  const u = `url(skins/fundo-${f.id}.webp)`;
+  return `<span style="--c:#59626B;${f.id === 'fume' ? `background:linear-gradient(#000a,#000a),${tema().luz}` : `background:${u} center/100%`}"></span>`;
+};
 tela('ajustes/aparencia', {
   titulo: 'Aparência',
   html: () => {
     const t = tema(),
-      f = aj.foco;
+      cheio = t.arte && !t.solta;
     return `${aj.paineis.length ? paineis() : ''}${secao(
-      'Estilo dos relógios',
-      opcoes('estilo', [
-        ['classico', 'Clássico'],
-        ['arcos', 'Arcos'],
-        ['laminas', 'Lâminas'],
-      ]),
-      'Arcos e Lâminas foram feitos para o celular deitado.',
+      'Tema',
+      `<div class="gal" role="radiogroup">${Object.entries(TEMAS)
+        .map(
+          ([id, x]) =>
+            `<button role="radio" aria-checked="${id === t.id}" data-ac="escolheTema" data-d="${id}">${mini(id, id === t.id ? { ...x, luz: t.luz, ag: t.ag } : x)}${x.n}</button>`,
+        )
+        .join('')}</div>`,
     )}
       ${secao(
-        'Tema',
-        `<div class="gal" role="radiogroup">${Object.entries(TEMAS)
-          .map(
-            ([id, x]) =>
-              `<button role="radio" aria-checked="${id === t.id}" data-ac="escolheTema" data-d="${id}">${mini(id, id === t.id ? { ...x, luz: t.luz, ag: t.ag } : x)}${x.n}</button>`,
-          )
-          .join('')}</div>`,
+        'Acabamento dos relógios',
+        cheio
+          ? '<p class="ds">O desenho deste tema ocupa o relógio inteiro, então ele não usa acabamento.</p>'
+          : `<div class="gal" role="radiogroup"><button role="radio" aria-checked="${aj.fundo === 'tema'}" data-ac="escolheFundo" data-d="tema">${amostra('tema')}Do tema</button>${Object.entries(
+              FUNDOS,
+            )
+              .map(
+                ([id, x]) =>
+                  `<button role="radio" aria-checked="${id === aj.fundo}" data-ac="escolheFundo" data-d="${id}">${amostra(id)}${x.n}</button>`,
+              )
+              .join('')}</div>`,
       )}
       ${secao('Cor do tema', cores((aj.cor || {})[t.id], 'corTema', 'Original'))}${secao('Cor do ponteiro', cores(aj.agulha, 'corAgulha', 'Do tema'))}${aj.paineis.length ? '' : paineis()}
       ${secao(
@@ -173,36 +200,25 @@ tela('ajustes/aparencia', {
         ]) +
           lista([
             chave(
-              'refs',
-              'Marcar o que sai do normal',
-              'No painel digital, a leitura fica âmbar quando sai da faixa normal do motor',
+              'economia',
+              'Poupar bateria e calor',
+              'Ponteiros a 30 quadros por segundo e sem sombras. O app já faz isso sozinho quando o celular não dá conta.',
             ),
           ]),
+        'Com acabamento escuro ou desenho, o painel fica sempre escuro.',
       )}
       ${secao(
-        'Escurecer à noite',
+        'Escurecer a tela à noite',
         opcoes('noite', [
           ['auto', 'Das 19h às 6h'],
           ['sempre', 'Sempre'],
           ['nunca', 'Nunca'],
         ]),
-      )}
-      ${secao(
-        'Modo silencioso',
-        opcoes('silencio', [
-          [0, 'Desligado'],
-          ['noite', 'À noite'],
-          [1, 'Sempre'],
-        ]),
-        'Só a velocidade fica acesa. Cada relógio volta sozinho quando algo sai do normal, e um toque na tela mostra tudo. À noite é das 19h às 6h.',
-      )}
-      ${secao('Painel digital', lista([linha({ t: 'Escolher leituras', v: aj.blocos.length + ' na tela', ir: 'ajustes/blocos' })]))}
-      ${secao('Página Foco', ['a', 'b', 'c'].map((q, i) => `<label class="cp"><span>${['Principal', 'Segunda', 'Terceira'][i]}</span><select data-foco="${q}"><option value="g"${f[q] === 'g' ? ' selected' : ''}>Marcha</option>${opcoesCanal(f[q], Object.keys(CANAIS))}</select></label>`).join('') + lista([chave('hud', 'Espelhar para o para-brisa', 'Deite o celular no painel do carro, à noite: a página Foco aparece refletida no vidro')]))}`;
+      )}`;
   },
   depois: t => {
     t.addEventListener('change', e => {
       const s = e.target;
-      if (s.dataset.foco) mudaAj('foco', { ...aj.foco, [s.dataset.foco]: s.value });
       if (s.dataset.cor === 'corTema') corTema(s.value);
       if (s.dataset.cor === 'corAgulha') mudaAj('agulha', s.value);
       if (s.dataset.cor) refazT();
@@ -258,6 +274,10 @@ const corTema = c => {
   mudaAj('cor', aj.cor);
 };
 acao({
+  escolheFundo(e, id) {
+    mudaAj('fundo', id);
+    refazT();
+  },
   escolheTema(e, id) {
     mudaAj('tema', id);
     refazT();
@@ -269,6 +289,61 @@ acao({
   corAgulha(e, c) {
     mudaAj('agulha', c || null);
     refazT();
+  },
+});
+/* ---------- modos ---------- */
+tela('ajustes/modos', {
+  titulo: 'Modos do painel',
+  html: () => {
+    const f = aj.foco;
+    return `<p class="ds">Toque num modo para usar. No painel, a faixa de baixo troca de modo, e deslizar a tela também. Os modos mudam só o que aparece: nenhum mexe no carro.</p>${lista(
+      MODOS.map(([k, n, d]) =>
+        linha({ t: n, d, v: k === aj.modo ? 'em uso' : '', st: k === aj.modo ? 'ok' : '', ac: 'usaModo', dado: k }),
+      ),
+    )}
+      ${secao(
+        'Digital',
+        opcoes('digital', [
+          ['arcos', 'Arcos'],
+          ['laminas', 'Lâminas'],
+          ['blocos', 'Blocos'],
+        ]) +
+          lista([
+            linha({ t: 'Leituras dos blocos', v: aj.blocos.length + ' na tela', ir: 'ajustes/blocos' }),
+            chave(
+              'refs',
+              'Marcar o que sai do normal',
+              'O bloco fica âmbar quando a leitura sai da faixa normal do motor',
+            ),
+          ]),
+        'Arcos e Lâminas foram feitos para o celular deitado.',
+      )}
+      ${secao(
+        'Night',
+        opcoes('nightCor', [...Object.entries(NOITE).map(([k, c]) => [k, c.n]), ['tema', 'Do tema']]) +
+          lista([
+            chave(
+              'nightSozinho',
+              'Entrar sozinho à noite',
+              'Das 19h às 6h. Escolher outro modo dispensa até o dia seguinte.',
+            ),
+          ]),
+        'Cada relógio volta sozinho quando algo sai do normal, e um toque na tela mostra tudo.',
+      )}
+      ${secao('Focus e HUD', ['a', 'b', 'c'].map((q, i) => `<label class="cp"><span>${['Principal', 'Segunda', 'Terceira'][i]}</span><select data-foco="${q}"><option value="g"${f[q] === 'g' ? ' selected' : ''}>Marcha</option>${opcoesCanal(f[q], Object.keys(CANAIS))}</select></label>`).join(''), 'No HUD, deite o celular no painel do carro à noite: os números aparecem refletidos no vidro.')}
+      ${secao('Custom', lista([linha({ t: 'Montar o painel', v: itensCustom().length + ' peças', ir: 'ajustes/custom' })]))}`;
+  },
+  depois: t => {
+    t.addEventListener('change', e => {
+      const s = e.target;
+      if (s.dataset.foco) mudaAj('foco', { ...aj.foco, [s.dataset.foco]: s.value });
+    });
+  },
+});
+acao({
+  usaModo(e, k) {
+    mudaAj('modo', k);
+    ir('painel');
   },
 });
 tela('ajustes/blocos', {

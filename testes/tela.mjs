@@ -40,6 +40,28 @@ const conecta = async (x = { b: 1 }, aj) => {
   return p;
 };
 const ligado = p => espera(p, () => __azure.con.estado === 'on');
+/* todos os modos do painel. O terceiro diz se a média de consumo aparece nele */
+const MODOS = [
+  ['classic', '', 1],
+  ['sport', '', 1],
+  ['race', ''],
+  ['digital', 'arcos', 1],
+  ['digital', 'laminas', 1],
+  /* os blocos seguem a ordem da pessoa: em tela baixa só os primeiros cabem */
+  ['digital', 'blocos'],
+  ['night', ''],
+  ['focus', ''],
+  ['custom', ''],
+];
+const poeModo = async (p, modo, digital) => {
+  await vai(p, 'ajustes/modos');
+  if (digital) await p.click(`[data-op=digital][data-v=${digital}]`);
+  await p.click(`[data-ac=usaModo][data-d=${modo}]`);
+  await p.waitForSelector(`.painel[data-modo=${modo}]`);
+};
+/** Finge que agora são `h` horas. */
+const asHoras = h =>
+  `{ const D = Date, d = new D(), dif = new D(d.getFullYear(), d.getMonth(), d.getDate(), ${h}).getTime() - d.getTime(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + dif); } static now() { return D.now() + dif; } }; };`;
 
 /* ---------- conexão ---------- */
 for (const [n, x] of [
@@ -463,7 +485,7 @@ teste('adaptador reinicia sem o Bluetooth cair e as leituras voltam certas', asy
   return p;
 });
 teste('na velocidade real do Vgate nenhuma leitura some do painel', async () => {
-  const p = await conecta({ b: 1 }, { pagina: 'digital' });
+  const p = await conecta({ b: 1 }, { modo: 'digital', digital: 'blocos' });
   await p.evaluate(() => {
     V.lento = 95;
   });
@@ -611,31 +633,33 @@ const anda = (p, v = 92, r = 2420) =>
     },
     [v, r],
   );
-/* textos do painel que se atropelam: números da escala, cantos, estado e luzes */
+/* todo texto visível do painel: nenhum pode ficar em cima de outro, fora da tela ou cortado */
 const atropelos = p =>
   p.evaluate(() => {
-    const T = [];
-    for (const e of document.querySelectorAll(
-      '.painel .ct small, .painel .ct b, .painel svg text, .painel #estado, .painel #rec, .painel .lgb, .painel .regua span',
-    )) {
-      if (e.closest('[hidden]')) continue;
-      const b = e.getBoundingClientRect();
-      if (b.width) T.push([e.textContent.trim() || e.id, b, e.closest('.ct')]);
+    const T = [],
+      R = [],
+      w = document.createTreeWalker(document.querySelector('.painel'), NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const t = w.currentNode,
+        e = t.parentElement;
+      if (!t.data.trim() || e.closest('[hidden], .modos, #cartaz')) continue;
+      let op = 1;
+      for (let x = e; x; x = x.parentElement) op *= +getComputedStyle(x).opacity;
+      if (op < 0.1) continue;
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      const b = r.getBoundingClientRect(),
+        /* a caixa da letra tem folga em cima e embaixo: conta só a altura das maiúsculas */
+        f = Math.max(0, (b.height - parseFloat(getComputedStyle(e).fontSize) * 0.74) / 2);
+      if (b.width < 1) continue;
+      T.push({ t: t.data.trim(), l: b.left, r: b.right, c: b.top + f, d: b.bottom - f });
     }
-    const R = [];
-    for (const [a, x, ca] of T)
-      for (const [b, y, cb] of T)
-        if (
-          ca &&
-          ca !== cb &&
-          x.left < y.right - 1 &&
-          y.left < x.right - 1 &&
-          x.top < y.bottom - 2 &&
-          y.top < x.bottom - 2
-        )
-          R.push(a + ' sobre ' + b);
-    for (const [a, x] of T)
-      if (x.left < 0 || x.right > innerWidth || x.bottom > innerHeight) R.push(a + ' fora da tela');
+    for (const [i, a] of T.entries()) {
+      if (a.l < -1 || a.r > innerWidth + 1 || a.c < -1 || a.d > innerHeight + 1) R.push(a.t + ' fora da tela');
+      for (const b of T.slice(i + 1))
+        if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1.5 && Math.min(a.d, b.d) - Math.max(a.c, b.c) > 1.5)
+          R.push(a.t + ' sobre ' + b.t);
+    }
     return R;
   });
 for (const tela of Object.keys(TELAS))
@@ -656,27 +680,38 @@ for (const tela of Object.keys(TELAS))
     await ligado(p);
     await anda(p);
     await espera(p, () => __azure.le('cons') > 15 && document.body.classList.contains('imerso'), 20000);
-    for (const estilo of ['classico', 'arcos', 'laminas']) {
-      await vai(p, 'ajustes/aparencia');
-      await p.click(`[data-op=estilo][data-v=${estilo}]`);
-      await vai(p, 'painel');
-      await p.waitForTimeout(700);
+    /* três algarismos de velocidade: o caso mais largo */
+    await anda(p, 188, 5580);
+    for (const [modo, dig, tem] of MODOS) {
+      await poeModo(p, modo, dig);
+      await p.waitForTimeout(400);
+      assert.deepEqual(await atropelos(p), [], `${modo} ${dig} com a barra na tela`);
+      /* adianta o relógio em vez de esperar os 6 segundos em que a barra some */
+      await p.evaluate(() => {
+        const d = Date.now;
+        Date.now = () => d() + 7000;
+      });
+      await espera(p, () => document.body.classList.contains('imerso'));
+      /* no Night o conta-giros volta com o giro alto: espera a troca de lugar terminar */
+      await p.waitForTimeout(modo === 'night' ? 1400 : 500);
       const [tx, imediato] = await p.evaluate(() => [
-        document.querySelector('.painel').innerText.replace(/\s+/g, ' '),
-        __azure.le('cons').toFixed(1).replace('.', ','),
-      ]);
-      assert.ok(/9,8/.test(tx) && /km\/l/.test(tx), `${estilo}: falta a média em ${tx}`);
-      assert.ok(!tx.includes(imediato), `${estilo}: o imediato (${imediato}) não devia aparecer em ${tx}`);
-      assert.deepEqual(await atropelos(p), [], estilo);
+          document.querySelector('.painel').innerText.replace(/\s+/g, ' '),
+          __azure.le('cons').toFixed(1).replace('.', ','),
+        ]),
+        onde = modo + ' ' + dig;
+      if (tem) assert.ok(/9,[89]|10,\d/.test(tx) && /km\/l/.test(tx), `${onde}: falta a média em ${tx}`);
+      assert.ok(!tx.includes(imediato), `${onde}: o imediato (${imediato}) não devia aparecer em ${tx}`);
+      assert.deepEqual(await atropelos(p), [], onde);
     }
     return p;
   });
-for (const [pagina, onde] of [
-  ['relogios', '.ct.p0 b'],
+for (const [modo, onde] of [
+  ['classic', '.ct.p0 b'],
   ['digital', '[data-d=med] b'],
+  ['sport', '.s3 b span'],
 ])
-  teste('consumo na tela não pula quando pisa e solta: ' + pagina, async () => {
-    const p = await abre({ antes: com(vgate, { b: 1 }, { pagina }) + MEDIA });
+  teste('consumo na tela não pula quando pisa e solta: ' + modo, async () => {
+    const p = await abre({ antes: com(vgate, { b: 1 }, { modo, digital: 'blocos' }) + MEDIA });
     await p.click('[data-ac=vgate]');
     await ligado(p);
     await anda(p);
@@ -812,7 +847,7 @@ teste('viagem aberta pela versão anterior continua com média certa', async () 
   return p;
 });
 teste('canto do painel: trocar a leitura e abrir o consumo', async () => {
-  const p = await abre({ tela: 'baixa', antes: com(vgate, { b: 1 }, { estilo: 'arcos' }) });
+  const p = await abre({ tela: 'baixa', antes: com(vgate, { b: 1 }, { modo: 'digital', digital: 'arcos' }) });
   await p.click('[data-ac=vgate]');
   await ligado(p);
   await p.waitForTimeout(800);
@@ -996,15 +1031,36 @@ teste('barra some no painel e o primeiro toque só a traz de volta', async () =>
   assert.equal(await p.evaluate(() => document.querySelector('#folha').classList.contains('v')), true);
   return p;
 });
-teste('deslizar troca de página', async () => {
-  const p = await abre();
-  await p.mouse.move(300, 250);
-  await p.mouse.down();
-  await p.mouse.move(120, 255, { steps: 5 });
-  await p.mouse.up();
-  await p.waitForTimeout(400);
-  assert.equal(await p.getAttribute('.painel', 'data-pg'), 'digital');
+teste('deslizar troca de modo, a faixa acompanha e o último modo fica na tela', async () => {
+  const p = await abre(),
+    desliza = async (a, b) => {
+      await p.mouse.move(a, 250);
+      await p.mouse.down();
+      await p.mouse.move(b, 255, { steps: 5 });
+      await p.mouse.up();
+      await p.waitForTimeout(700);
+    },
+    modo = () => p.getAttribute('.painel', 'data-modo'),
+    naFaixa = () =>
+      p.evaluate(() => {
+        const b = document.querySelector('.modos [aria-current=true]'),
+          x = b.getBoundingClientRect();
+        return [b.textContent, x.left >= -1 && x.right <= innerWidth + 1];
+      });
+  await desliza(300, 120);
+  assert.equal(await modo(), 'sport');
   assert.equal(await p.evaluate(() => document.querySelector('#folha').classList.contains('v')), false);
+  await desliza(300, 120);
+  await desliza(120, 300);
+  assert.equal(await modo(), 'sport');
+  for (let i = 0; i < 9; i++) await desliza(300, 120);
+  assert.equal(await modo(), 'mapa');
+  assert.deepEqual(await naFaixa(), ['Mapa', true]);
+  await p.click('.modos [data-d=race]');
+  assert.equal(await modo(), 'race');
+  await p.reload();
+  await p.waitForSelector('.painel[data-modo=race]');
+  assert.deepEqual(await naFaixa(), ['Race', true]);
   return p;
 });
 teste('trocar a leitura de um relógio pequeno', async () => {
@@ -1027,7 +1083,7 @@ teste('ajustes da versão antiga são aproveitados', async () => {
   assert.equal(a.giro, 5800);
   assert.equal(a.agua, 106);
   assert.equal(a.agulha, '#3DDC84');
-  assert.equal(a.estilo, 'laminas');
+  assert.deepEqual([a.modo, a.digital], ['digital', 'laminas']);
   assert.equal(a.avisos.length, 1);
   await vai(p, 'carro/manutencao');
   assert.match(await p.innerText('.pagina'), /200\.025 km/);
@@ -1037,23 +1093,31 @@ teste('salva um painel com nome e volta a ele com um toque', async () => {
   const p = await abre();
   await vai(p, 'ajustes/aparencia');
   await p.click('[data-ac=escolheTema][data-d=oni]');
-  await p.click('[data-op=estilo][data-v=arcos]');
+  await poeModo(p, 'digital', 'arcos');
+  await vai(p, 'ajustes/aparencia');
   await p.click('[data-ac=salvaPainel]');
   await p.fill('#pnN', 'Noite na <b>pista</b>');
   await p.click('[data-ac=gravaPainel]');
   await p.click('[data-ac=escolheTema][data-d=azure]');
-  await p.click('[data-op=estilo][data-v=classico]');
+  await p.click('[data-ac=escolheFundo][data-d=titanio]');
+  await poeModo(p, 'classic');
+  await vai(p, 'ajustes/aparencia');
   await p.reload();
   await p.waitForSelector('[data-ac=usaPainel]');
   assert.match(await p.innerText('[data-ac=usaPainel]'), /Noite na <b>pista<\/b>/);
   await p.click('[data-ac=usaPainel]');
-  assert.deepEqual(await p.evaluate(() => [__azure.aj.tema, __azure.aj.estilo]), ['oni', 'arcos']);
+  assert.deepEqual(await p.evaluate(() => [__azure.aj.tema, __azure.aj.modo, __azure.aj.digital, __azure.aj.fundo]), [
+    'oni',
+    'digital',
+    'arcos',
+    'tema',
+  ]);
   await vai(p, 'painel');
   await p.waitForSelector('.lg.arcos');
   return p;
 });
-teste('Foco espelha só com leituras ao vivo', async () => {
-  const p = await conecta({ b: 1 }, { pagina: 'foco', hud: 1 });
+teste('HUD espelha só com leituras ao vivo', async () => {
+  const p = await conecta({ b: 1 }, { modo: 'hud' });
   await ligado(p);
   const tem = () => p.evaluate(() => document.body.classList.contains('hud'));
   assert.equal(await tem(), true);
@@ -1120,7 +1184,7 @@ teste('lento: check-up acha ar falso', async () => {
   await vai(p, 'diagnostico/teste/ck');
   await p.click('[data-ac=comecaTeste]');
   await espera(p, () => document.querySelector('#cheia').hidden, 120000);
-  assert.match(await p.innerText('.pagina'), /padrão de ar falso/);
+  assert.match(await p.innerText('.pagina'), /costuma ser ar falso/);
   return p;
 });
 teste('lento: coleta pelo cabo gera o arquivo', async () => {
@@ -1156,6 +1220,9 @@ teste('lento: 0 a 100, frenagem e 402 m com erro pequeno', async () => {
   await espera(p, () => (JSON.parse(localStorage.getItem('azp_recordes') || '{}')['0100'] || []).length, 20000);
   const t = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_recordes'))['0100'][0].t);
   assert.ok(Math.abs(t - 8) < 0.35, '0 a 100 em ' + t);
+  /* tempo com a margem e a curva da medição */
+  await espera(p, () => /± 0,\d s/.test(document.querySelector('#mdV').textContent));
+  assert.ok(await p.isVisible('#mdG'));
   await p.waitForTimeout(3500);
   await vai(p, 'desempenho/medir/1000');
   await p.click('[data-ac=armaMed]');
@@ -1175,32 +1242,37 @@ teste('lento: 0 a 100, frenagem e 402 m com erro pequeno', async () => {
   assert.ok(Math.abs(q.t - Math.sqrt((2 * 402.336) / (12.5 / 3.6))) < 0.4, '402 m em ' + q.t);
   return p;
 });
-teste('lento: dinamômetro acha a potência de uma aceleração conhecida', async () => {
-  const p = await conecta();
-  await ligado(p);
-  await vai(p, 'desempenho/dino');
-  await p.click('[data-ac=armaDino]');
-  await p.evaluate(() => {
-    const k = 23.1,
-      t0 = performance.now();
-    V.acel = 95;
-    const i = setInterval(() => {
-      const t = (performance.now() - t0) / 1000,
-        r = 1700 + 560 * t;
-      V.r = r;
-      V.v = (r * k) / 1000;
-      if (r > 6500) clearInterval(i);
-    }, 20);
+/* do motor até a roda o manual perde uns 15%, o automático uns 20% */
+for (const [cambio, chega] of [
+  ['manual', 0.85],
+  ['automatico', 0.8],
+])
+  teste('lento: dinamômetro acha a potência de uma aceleração conhecida: ' + cambio, async () => {
+    const p = await conecta({ b: 1 }, { cambio });
+    await ligado(p);
+    await vai(p, 'desempenho/dino');
+    await p.click('[data-ac=armaDino]');
+    await p.evaluate(() => {
+      const k = 23.1,
+        t0 = performance.now();
+      V.acel = 95;
+      const i = setInterval(() => {
+        const t = (performance.now() - t0) / 1000,
+          r = 1700 + 560 * t;
+        V.r = r;
+        V.v = (r * k) / 1000;
+        if (r > 6500) clearInterval(i);
+      }, 20);
+    });
+    await espera(p, () => JSON.parse(localStorage.getItem('azp_dino') || '[]').length, 25000);
+    const d = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_dino'))[0]);
+    /* conta exata a 5.500 rpm: massa 1530, 0,56 mil rpm/s, 23,1 km/h por mil */ const v = (5500 * 23.1) / 3600,
+      ac = (560 * 23.1) / 3600,
+      cv = (((1530 * 1.05 * ac + 0.5 * 1.2 * 0.62 * v * v + 0.015 * 1530 * 9.81) * v) / 1000 / chega) * 1.36,
+      m = d.c.find(x => x.r === 5500);
+    assert.ok(Math.abs(m.cv / cv - 1) < 0.08, `${m.cv} contra ${cv}`);
+    return p;
   });
-  await espera(p, () => JSON.parse(localStorage.getItem('azp_dino') || '[]').length, 25000);
-  const d = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_dino'))[0]);
-  /* conta exata a 5.500 rpm: massa 1530, 0,56 mil rpm/s, 23,1 km/h por mil */ const v = (5500 * 23.1) / 3600,
-    ac = (560 * 23.1) / 3600,
-    cv = (((1530 * 1.05 * ac + 0.5 * 1.2 * 0.62 * v * v + 0.015 * 1530 * 9.81) * v) / 1000 / 0.85) * 1.36,
-    m = d.c.find(x => x.r === 5500);
-  assert.ok(Math.abs(m.cv / cv - 1) < 0.08, `${m.cv} contra ${cv}`);
-  return p;
-});
 teste('lento: voltas pelo GPS na demonstração', async () => {
   const p = await abre({
     antes: `localStorage.setItem('azp_aj', JSON.stringify({ noite: 'nunca', sons: 0, voz: 0, manutPronta: 1 }))`,
@@ -1330,11 +1402,11 @@ const opaco = (p, s) => p.evaluate(x => +getComputedStyle(document.querySelector
 for (const [nome, tela, ajx] of [
   ['em pé', 'bluefy', {}],
   ['deitado', 'media', {}],
-  ['arcos', 'media', { estilo: 'arcos' }],
   ['velocímetro no centro', 'bluefy', { heroi: 'v' }],
+  ['com desenho e acabamento', 'media', { tema: 'oni', fundo: 'carbono' }],
 ])
-  teste('modo silencioso: só a velocidade; o que sai do normal volta: ' + nome, async () => {
-    const p = await abre({ tela, antes: com(vgate, { b: 1, codigos: [] }, { silencio: 1, ...ajx }) });
+  teste('Night: só a velocidade; o que sai do normal volta: ' + nome, async () => {
+    const p = await abre({ tela, antes: com(vgate, { b: 1, codigos: [] }, { modo: 'night', ...ajx }) });
     await p.click('[data-ac=vgate]');
     await ligado(p);
     await anda(p);
@@ -1344,13 +1416,12 @@ for (const [nome, tela, ajx] of [
       20000,
     );
     await p.waitForTimeout(1200);
-    const largo = ajx.estilo,
-      vel = largo ? '.lgc .vel' : '.qv .n1',
-      agua = largo ? '.lgb.a' : '.pq[data-d=agua]',
-      agua1 = largo ? '.lgb.a' : '.pq[data-d=agua] .nm',
-      giro = largo ? '.lg > canvas' : tela === 'bluefy' ? '.qv > canvas' : '.gr:not(.qv) > canvas';
+    const vel = '.qv .n1',
+      agua = '.pq[data-d=agua]',
+      agua1 = agua + ' .nm',
+      giro = tela === 'bluefy' ? '.qv > canvas' : '.gr:not(.qv) > canvas';
     assert.equal(await p.textContent(vel), '92');
-    if (!largo) assert.match(await p.textContent('.qv .n2'), /km\/h/);
+    assert.match(await p.textContent('.qv .n2'), /km\/h/);
     assert.equal(await opaco(p, agua1), 0);
     assert.equal(await opaco(p, giro), 0);
     assert.equal(await opaco(p, '#estado'), 0);
@@ -1358,6 +1429,7 @@ for (const [nome, tela, ajx] of [
       T = TELAS[tela];
     assert.ok(b.x >= 0 && b.x + b.width <= T.width && b.y >= 0 && b.y + b.height <= T.height, JSON.stringify(b));
     assert.ok(b.height > (tela === 'bluefy' ? 90 : 60), 'número grande: ' + b.height);
+    assert.ok(Math.abs(b.x + b.width / 2 - T.width / 2) < 12, 'número no meio: ' + JSON.stringify(b));
     /* água sobe: o relógio dela acende, o resto continua apagado */
     await p.evaluate(() => {
       V.agua = 107;
@@ -1375,16 +1447,70 @@ for (const [nome, tela, ajx] of [
       V.r = 2400;
     });
     await espera(p, x => +getComputedStyle(document.querySelector(x)).opacity === 0, 9000, giro);
-    /* um toque mostra tudo */
+    /* um toque mostra tudo, com a faixa de modos */
     await p.touchscreen.tap(T.width / 2, T.height / 2);
     await espera(p, x => +getComputedStyle(document.querySelector(x)).opacity === 1, 4000, giro);
-    /* e a lua desliga */
-    await p.click('#lua');
-    assert.equal(await p.evaluate(() => __azure.aj.silencio), 0);
+    await p.click('.modos [data-d=classic]');
+    assert.equal(await p.evaluate(() => __azure.aj.modo), 'classic');
     await p.waitForTimeout(7500);
     assert.equal(await opaco(p, giro), 1);
     return p;
   });
+teste('Night entra sozinho à noite; escolher outro modo dispensa, e de dia ele não entra', async () => {
+  const noite = await abre({
+    antes: asHoras(22) + com(vgate, { b: 1, codigos: [] }, { modo: 'sport', nightSozinho: 1 }),
+  });
+  assert.equal(await noite.getAttribute('.painel', 'data-modo'), 'sport', 'sem o carro, fica o modo escolhido');
+  await noite.click('[data-ac=vgate]');
+  await ligado(noite);
+  await noite.waitForSelector('.painel[data-modo=night]');
+  assert.equal(await noite.evaluate(() => __azure.aj.modo), 'sport', 'a escolha não muda');
+  await noite.click('.modos [data-d=race]');
+  await noite.waitForTimeout(2500);
+  assert.equal(await noite.getAttribute('.painel', 'data-modo'), 'race');
+  assert.deepEqual(noite.erros, []);
+  await noite.context().close();
+  const p = await abre({ antes: asHoras(12) + com(vgate, { b: 1 }, { modo: 'sport', nightSozinho: 1 }) });
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await p.waitForTimeout(1500);
+  assert.equal(await p.getAttribute('.painel', 'data-modo'), 'sport');
+  return p;
+});
+for (const tela of ['bluefy', 'baixa', 'media', 'pequeno'])
+  teste('em qualquer modo o botão de conectar fica livre: ' + tela, async () => {
+    const p = await abre({ tela, antes: com(vgate, { b: 1 }) });
+    for (const [modo, dig] of [...MODOS, ['hud', ''], ['mapa', '']]) {
+      await poeModo(p, modo, dig);
+      const R = await p.evaluate(() =>
+        [...document.querySelectorAll('#cartaz button')].map(b => {
+          const q = b.getBoundingClientRect(),
+            e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+          return b.contains(e) ? '' : b.textContent + ' coberto por ' + (e && (e.className || e.tagName));
+        }),
+      );
+      assert.ok(R.length >= 2, modo);
+      assert.deepEqual(R.filter(Boolean), [], modo + ' ' + dig);
+    }
+    await p.click('[data-ac=vgate]');
+    await ligado(p);
+    return p;
+  });
+teste('trocar de modo não derruba a conexão nem muda o que o app pergunta ao carro', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  await p.waitForTimeout(1500);
+  const n0 = await p.evaluate(() => V.pedidos.length);
+  for (const [modo, dig] of [...MODOS, ['hud', ''], ['mapa', '']]) await poeModo(p, modo, dig);
+  await p.waitForTimeout(800);
+  const novos = await p.evaluate(n => V.pedidos.slice(n), n0);
+  assert.equal(await p.evaluate(() => __azure.con.estado), 'on');
+  assert.ok(novos.length > 20);
+  /* só leituras: serviço 01 do OBD2, tensão do adaptador e a contagem de códigos */
+  assert.deepEqual([...new Set(novos.filter(x => !/^(01[0-9A-F]{2}1?|ATRV|03|07)$/.test(x)))], []);
+  return p;
+});
+
 /* anda por uma rua com curvas, com o GPS do aparelho junto */
 const passeia = async (p, passos = 60) => {
   const cx = p.context();
@@ -1557,6 +1683,270 @@ teste('teste do VANOS na demonstração', async () => {
   return p;
 });
 
+/* ---------- 3.0: Azure Guardian ---------- */
+const DIA = 864e5;
+/* dez viagens com a tensão caindo e o resto parado */
+const VIAGENS = `localStorage.setItem('azp_viagens', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ d: Date.now() - (i + 1) * 2 * ${DIA}, dur: 1500, tmov: 1300, dist: 14, kmc: 14, litros: 1.5, kml: 9.3, vmax: 88, rmax: 3900, uso: Array(32).fill(5), frio: true, a0: 25, aqu: 7 + (i % 3) * 0.3, wq: 93 + (i % 3), wm: 99, bt: +(13.55 + i * 0.06).toFixed(2), lr: 740, ld: 11 + (i % 2), lt1: 3 + (i % 2) * 0.4, lt2: 2.4 + (i % 3) * 0.3, avisos: 0 }))));`;
+teste('Guardian: percebe a tendência no fim da viagem, guarda o aviso e não repete', async () => {
+  const p = await abre({
+    antes: `sessionStorage.v || (sessionStorage.v = 1, ${VIAGENS.slice(0, -1)});` + com(vgate, { b: 1, codigos: [] }),
+  });
+  await vai(p, 'diagnostico/guardian');
+  assert.match(await p.innerText('.pagina'), /Tensão com o motor ligado\s*Caiu 0,\d\u00a0V nas últimas 10 viagens/);
+  assert.equal(await p.locator('.tdl').count(), 5, 'as que mudaram e mais algumas');
+  assert.match(await p.locator('.tdl').first().innerText(), /Tensão com o motor ligado/, 'a que mudou vem primeiro');
+  await p.click('[data-ac=verTend]');
+  assert.ok((await p.locator('.tdl').count()) > 5);
+  await vai(p, 'painel');
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await anda(p, 70, 2000);
+  await p.waitForTimeout(34000);
+  await p.evaluate(() => {
+    V.v = 0;
+    V.r = 0;
+  });
+  await espera(p, () => /Tensão com o motor ligado: caindo/.test(document.querySelector('#faixa').innerText), 25000);
+  const H = () => p.evaluate(() => JSON.parse(localStorage.getItem('azp_histAvisos') || '[]').map(a => a.id));
+  assert.deepEqual(await H(), ['tend_bt']);
+  await vai(p, 'diagnostico/avisos');
+  assert.match(await p.innerText('.pagina'), /Hoje[\s\S]*Tensão com o motor ligado: caindo[\s\S]*Pode ser alternador/);
+  /* outra viagem logo depois não avisa de novo */
+  await p.reload();
+  await p.waitForSelector('#abas button');
+  assert.deepEqual(await H(), ['tend_bt']);
+  assert.ok(await p.evaluate(() => JSON.parse(localStorage.getItem('azp_guardianDito')).bt > 0));
+  await p.click('[data-ac=limpaHist]');
+  await p.click('[data-ac=confirmaSim]');
+  await p.waitForTimeout(300);
+  assert.deepEqual(await H(), []);
+  return p;
+});
+teste('Guardian: a viagem mostra o motor ao lado do costume deste carro', async () => {
+  const p = await abre({ antes: VIAGENS + com(vgate, { b: 1 }) });
+  const d = await p.evaluate(() => JSON.parse(localStorage.getItem('azp_viagens'))[0].d);
+  await vai(p, 'carro/viagem/' + d);
+  const tx = (await p.innerText('.pagina')).replace(/\s+/g, ' ');
+  assert.match(tx, /Motor nesta viagem/);
+  assert.match(tx, /Água em movimento Costume: 94 °C 93 °C/);
+  assert.match(tx, /Mistura, banco 1 Costume: \+3,4% \+3,0%/);
+  await p.click('[data-ir="diagnostico/tendencia/wq"]');
+  await p.waitForSelector('#tdG');
+  assert.match(await p.innerText('.pagina'), /Estável, perto de 9[34]\u00a0°C/);
+  return p;
+});
+teste('Guardian na demonstração: histórico inventado, avisado e separado do carro', async () => {
+  const p = await abre({ antes: VIAGENS + com(vgate, { b: 1 }) });
+  await p.click('[data-ac=demo]');
+  await ligado(p);
+  await vai(p, 'diagnostico/guardian');
+  const tx = await p.innerText('.pagina');
+  assert.match(tx, /Demonstração: as viagens daqui para baixo são inventadas/);
+  assert.match(tx, /Mistura, banco 2\s*Subiu/);
+  assert.doesNotMatch(tx, /Caiu 0,\d\u00a0V/, 'a tensão do carro de verdade não entra');
+  await vai(p, 'ajustes/conexao');
+  await p.click('[data-ac=desliga]');
+  await vai(p, 'diagnostico/guardian');
+  const dp = await p.innerText('.pagina');
+  assert.doesNotMatch(dp, /Demonstração/);
+  assert.match(dp, /Caiu 0,\d\u00a0V/);
+  return p;
+});
+teste('lento: água acima do costume avisa antes do limite', async () => {
+  const p = await abre({ antes: VIAGENS + com(vgate, { b: 1, codigos: [] }) });
+  await p.click('[data-ac=vgate]');
+  await ligado(p);
+  await anda(p, 70, 2000);
+  await p.evaluate(() => {
+    V.agua = 102.4;
+  });
+  await espera(p, () => __azure.avisos.some(a => a.titulo === 'Água acima do costume'), 125000);
+  const a = await p.evaluate(() => __azure.avisos.find(x => x.titulo === 'Água acima do costume'));
+  assert.match(a.texto, /Nas últimas 10 viagens ficou perto de 9[34] °C/);
+  return p;
+});
+
+/* ---------- 3.0: medições e comparação ---------- */
+teste('compara duas gravações, pelo tempo e pela distância', async () => {
+  const p = await abre();
+  await vai(p, 'diagnostico/gravacoes');
+  await p.evaluate(async () => {
+    const faz = (id, dias, k) => ({
+      id,
+      d: new Date(Date.now() - dias * 864e5).toISOString(),
+      fonte: 'vgate',
+      km: 1,
+      s: 60,
+      k: ['v', 'r'],
+      rows: Array.from({ length: 121 }, (_, i) => [i / 2, 60 * k, 2000 * k]),
+    });
+    const b = await new Promise(r => {
+      const q = indexedDB.open('azure', 1);
+      q.onsuccess = () => r(q.result);
+    });
+    const t = b.transaction('gravacoes', 'readwrite');
+    t.objectStore('gravacoes').put(faz('a', 0.1, 1));
+    t.objectStore('gravacoes').put(faz('b', 2, 1.5));
+    await new Promise(r => {
+      t.oncomplete = r;
+    });
+  });
+  await vai(p, 'diagnostico/gravacao/a');
+  await p.click('[data-ac=escolhePar]');
+  await p.click('[data-ac=comPar]');
+  await espera(p, () => document.querySelector('.fxl b i'));
+  assert.match(await p.innerText('.fxl >> nth=0'), /60\s*90\s*km\/h/);
+  assert.equal(await p.innerText('#gvT'), '0:00');
+  await p.click('[data-ac=eixoG][data-d="1"]');
+  await espera(p, () => /0,00 km/.test(document.querySelector('#gvT').textContent));
+  /* a mais rápida andou 1,5 km: a outra acaba em 1 km e mantém o último valor */
+  const c = await p.locator('canvas[data-k=v]').boundingBox();
+  await p.mouse.move(c.x + c.width - 9, c.y + 20);
+  await espera(p, () => /1,[45]\d km/.test(document.querySelector('#gvT').textContent));
+  await p.click('[data-ac=semPar]');
+  assert.equal(await p.locator('.fxl b i').count(), 0);
+  return p;
+});
+teste('medições antigas, sem margem nem curva, continuam aparecendo', async () => {
+  const p = await abre({
+    antes: `localStorage.setItem('azp_recordes', JSON.stringify({ '0100': [{ t: 9.62, d: Date.now() - 864e5, vf: 100 }, { t: 9.31, d: Date.now() - 3 * 864e5 }] }))`,
+  });
+  await vai(p, 'desempenho/medir/0100');
+  const tx = (await p.innerText('.pagina')).replace(/\s+/g, ' ');
+  assert.match(tx, /9,6 ?segundos/);
+  assert.match(tx, /0,3 s acima da melhor/);
+  assert.match(tx, /9,31 s/);
+  assert.doesNotMatch(tx, /±|NaN|undefined/);
+  assert.equal(await p.locator('#mdG').count(), 0);
+  return p;
+});
+
+/* ---------- 3.0: de onde vem cada número ---------- */
+teste('leituras: separa o que é do carro, o que é conta e o que não existe', async () => {
+  const p = await conecta({ b: 1 });
+  await ligado(p);
+  await anda(p);
+  await p.waitForTimeout(3000);
+  await vai(p, 'diagnostico/leituras');
+  await p.waitForTimeout(1200);
+  const G = await p.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('#leiL .bloco')].map(b => [
+        b.querySelector('h2').textContent,
+        [...b.querySelectorAll('.lt b')].map(x => x.textContent),
+      ]),
+    ),
+  );
+  assert.ok(G['Lidas do carro'].includes('Rotação') && G['Lidas do carro'].includes('Bateria'));
+  assert.ok(G['Contas do app'].includes('Consumo médio') && G['Contas do app'].includes('Potência estimada'));
+  assert.ok(G['Contas do app'].includes('Pressão do coletor'), 'a MS42 não informa: o app estima e diz');
+  assert.ok(G['Indisponíveis agora'].includes('Óleo do motor'));
+  const todos = Object.values(G).flat();
+  assert.equal(new Set(todos).size, todos.length, 'cada leitura num grupo só');
+  await p.click('[data-ac=detalhe][data-d=map]');
+  await p.waitForTimeout(450);
+  assert.match(await p.innerText('#folhaC'), /Estimado[\s\S]*A MS42 não informa esta pressão/);
+  return p;
+});
+teste('demonstração: todo número é dito simulado', async () => {
+  const p = await abre();
+  await p.click('[data-ac=demo]');
+  await ligado(p);
+  await vai(p, 'diagnostico/leituras');
+  await p.waitForTimeout(1200);
+  assert.match(await p.innerText('.pagina'), /Simuladas/);
+  assert.doesNotMatch(await p.innerText('.pagina'), /Lidas do carro/);
+  await p.click('[data-ac=detalhe][data-d=agua]');
+  await p.waitForTimeout(450);
+  assert.match(await p.innerText('#folhaC'), /Simulado[\s\S]*não é o seu carro/);
+  return p;
+});
+teste('Race sem o sensor do celular não inventa força de curva', async () => {
+  const p = await conecta({ b: 1 }, { modo: 'race' });
+  await ligado(p);
+  await anda(p);
+  await espera(p, () => /Ligar sensor de curva/.test(document.querySelector('.rcl').innerText));
+  assert.equal(await p.getAttribute('.rcl', 'data-ir'), 'desempenho/forcag');
+  await vai(p, 'desempenho/forcag');
+  assert.match((await p.innerText('#fgN')).replace(/\s+/g, ' '), /Curva à esquerda — g Curva à direita — g/);
+  return p;
+});
+
+/* ---------- 3.0: Custom, acabamentos, câmbio ---------- */
+teste('Custom: monta, troca tipo e leitura, usa modelo, fica guardado e abre o detalhe', async () => {
+  const p = await conecta({ b: 1 }, { modo: 'custom' });
+  await ligado(p);
+  await vai(p, 'ajustes/custom');
+  const n = () => p.locator('.mt').count(),
+    n0 = await n();
+  await p.click('[data-ac=maisPeca]');
+  assert.equal(await n(), n0 + 1);
+  await p.selectOption(`.mt:last-child [data-q=t]`, 'anel');
+  await p.selectOption(`.mt:last-child [data-q=k]`, 'maf');
+  await p.click('[data-ac=tiraPeca][data-d="0"]');
+  assert.equal(await n(), n0);
+  await p.reload();
+  await p.waitForSelector('.mt');
+  assert.equal(await n(), n0);
+  assert.deepEqual(await p.evaluate(() => __azure.aj.custom.at(-1)), { k: 'maf', t: 'anel', s: 1 });
+  for (const m of ['viagem', 'motor', 'pista']) {
+    await p.click(`[data-ac=usaModelo][data-d=${m}]`);
+    await p.click('[data-ac=viraAmostra]');
+  }
+  await p.click('[data-ac=usaModo]');
+  await p.waitForSelector('.painel[data-modo=custom]');
+  await p.click('.cu [data-d=agua]');
+  await p.waitForTimeout(450);
+  assert.match(await p.innerText('#folhaC h2'), /Água do motor/);
+  return p;
+});
+teste('acabamentos: cada um aparece nos relógios, e o painel continua legível', async () => {
+  const p = await conecta({ b: 1 }, { claro: 'escuro' });
+  await ligado(p);
+  await anda(p);
+  await vai(p, 'ajustes/aparencia');
+  const F = await p.evaluate(() => [...document.querySelectorAll('[data-ac=escolheFundo]')].map(b => b.dataset.d));
+  assert.ok(F.length >= 10, F.join());
+  for (const f of F.filter(x => !['tema', 'nenhum', 'liso'].includes(x))) {
+    await vai(p, 'ajustes/aparencia');
+    await p.click(`[data-ac=escolheFundo][data-d=${f}]`);
+    await vai(p, 'painel');
+    const u = await p.evaluate(
+      () =>
+        getComputedStyle(document.querySelector('.gr .fd')).backgroundImage +
+        getComputedStyle(document.querySelector('.gr .fd')).webkitMaskImage,
+    );
+    assert.match(u, new RegExp(`fundo-${f}\\.webp`), f);
+    assert.deepEqual(await atropelos(p), [], f);
+  }
+  return p;
+});
+teste('câmbio automático: parado não diz marcha, andando diz mesmo com o conversor solto', async () => {
+  const p = await conecta({ b: 1 }, { modo: 'sport', cambio: 'automatico' });
+  await ligado(p);
+  await espera(p, () => __azure.le('r') === 750);
+  await p.waitForTimeout(400);
+  assert.equal(await p.innerText('.spm .mar'), '–');
+  const k = await p.evaluate(() => __azure.tabela().t);
+  await p.evaluate(k => {
+    V.v = 60;
+    V.r = Math.round((60 / k[2]) * 1000 * 1.08);
+  }, k);
+  await espera(p, () => document.querySelector('.spm .mar').textContent === '3');
+  return p;
+});
+teste('poupar bateria e calor: menos quadros e nenhum número a menos', async () => {
+  const p = await conecta({ b: 1 }, { economia: 1 });
+  await ligado(p);
+  await anda(p);
+  assert.equal(await p.evaluate(() => document.body.classList.contains('leve')), true);
+  await espera(p, () => document.querySelector('.qv .n1').textContent === '92');
+  await vai(p, 'ajustes/aparencia');
+  await p.click('[data-sw=economia]');
+  assert.equal(await p.evaluate(() => document.body.classList.contains('leve')), false);
+  return p;
+});
+
 const ROTAS = [
   'painel',
   'carro',
@@ -1568,6 +1958,10 @@ const ROTAS = [
   'carro/bateria',
   'diagnostico',
   'diagnostico/nota',
+  'diagnostico/guardian',
+  'diagnostico/avisos',
+  'diagnostico/tendencia/wq',
+  'diagnostico/tendencia/lt2',
   'diagnostico/codigos',
   'diagnostico/leituras',
   'diagnostico/testes',
@@ -1584,6 +1978,7 @@ const ROTAS = [
   'diagnostico/relatorio',
   'desempenho',
   'desempenho/medir/0100',
+  'desempenho/medir/100200',
   'desempenho/medir/402',
   'desempenho/dino',
   'desempenho/voltas',
@@ -1591,6 +1986,8 @@ const ROTAS = [
   'ajustes',
   'ajustes/conexao',
   'ajustes/aparencia',
+  'ajustes/modos',
+  'ajustes/custom',
   'ajustes/blocos',
   'ajustes/avisos',
   'ajustes/carro',
@@ -1615,9 +2012,10 @@ for (const t of Object.keys(TELAS))
           )) {
             const b = e.getBoundingClientRect();
             if (!b.width || e.closest('[hidden]') || e.closest('[inert]')) continue;
-            if (b.right > W + 1 || b.left < -1)
+            /* a faixa de modos rola de lado */
+            if ((b.right > W + 1 || b.left < -1) && !e.closest('.modos'))
               L.push(`${rota}: "${(e.innerText || e.ariaLabel || '').slice(0, 24)}" fora da tela`);
-            if (b.height < 36 && !e.closest('.pontos,.es'))
+            if (b.height < 36 && !e.closest('.es'))
               L.push(
                 `${rota}: "${(e.innerText || e.ariaLabel || '').slice(0, 24)}" com ${Math.round(b.height)} px de altura`,
               );

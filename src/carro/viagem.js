@@ -26,6 +26,14 @@ const nova = () => ({
   lt2: [0, 0],
   avisos: 0,
   ec: novaEco(),
+  /* para o Azure Guardian. [soma, segundos]: água com o motor já quente e andando, tensão com o motor girando.
+     Lenta quente: [soma, soma dos quadrados, segundos] */
+  a0: null,
+  qt: 0,
+  wq: [0, 0],
+  wm: null,
+  bt: [0, 0],
+  ln: [0, 0, 0],
 });
 export let atual = null;
 /* A viagem em andamento é guardada de tempos em tempos: fechar o app ou travar o celular não a perde. */
@@ -50,7 +58,8 @@ export const quandoFrear = f => {
 let ant = 0,
   parado = 0,
   sumiu = 0,
-  mudo = 0;
+  mudo = 0,
+  naLenta = 0;
 /* trocou entre carro e demonstração: uma viagem não pode ter dados dos dois, nem a da demonstração ir para o histórico */
 ouve('origem', () => {
   if (!ehDemo()) {
@@ -108,7 +117,8 @@ ouve('quarto', t => {
   }
   if (!medidor || medidor.ec !== a.ec) medidor = new Medidor(a.ec, () => aoFrear());
   medidor.passo({ t: t / 1000, dt, v, r, acel: le('acel'), q, agua: le('agua'), massa: aj.massa || 1530 });
-  if (a.frio == null && le('agua') != null) a.frio = le('agua') < 50;
+  if (a.frio == null && le('agua') != null) a.frio = (a.a0 = le('agua')) < 50;
+  vigia(a, dt, r, v);
   if (Date.now() - salvou > 10000) guardaAberta();
   if (a.aqu == null && a.frio && le('agua') >= 80) a.aqu = (Date.now() - a.ini) / 60000;
   const cg = le('carga');
@@ -126,6 +136,32 @@ ouve('quarto', t => {
     if (parado > 8) termina();
   } else parado = 0;
 });
+/** O que cada viagem deixa para comparar com as outras. Só conta em situações parecidas, senão compara trânsito com estrada. */
+function vigia(a, dt, r, v) {
+  const ag = le('agua'),
+    b = le('bat');
+  if (ag != null) {
+    a.wm = Math.max(a.wm ?? ag, ag);
+    if (ag >= 80) a.qt += dt;
+    /* três minutos depois de quente, andando: aí quem manda é o termostato, não a partida nem o trânsito */
+    if (a.qt > 180 && v > 20) {
+      a.wq[0] += ag * dt;
+      a.wq[1] += dt;
+    }
+  }
+  if (b != null && r > 900) {
+    a.bt[0] += b * dt;
+    a.bt[1] += dt;
+  }
+  naLenta = v < 2 && r > 400 && r < 1100 && (le('acel') ?? 0) < 25 ? naLenta + dt : 0;
+  /* os 4 primeiros segundos são o giro ainda caindo */
+  if (naLenta > 4 && ag >= 80) {
+    a.ln[0] += r * dt;
+    a.ln[1] += r * r * dt;
+    a.ln[2] += dt;
+  }
+}
+const casas = (x, d) => (x == null ? null : +x.toFixed(d));
 /** Fecha a viagem. Devolve o resumo, ou null se foi curta demais. */
 export function termina() {
   const a = atual;
@@ -152,6 +188,8 @@ export function termina() {
 function resume(a) {
   const dur = a.tmov + a.tpar;
   if (dur < 30 || a.dist < 0.05) return null;
+  const { wq = [0, 0], bt = [0, 0], ln = [0, 0, 0] } = a,
+    lr = ln[2] > 20 ? ln[0] / ln[2] : null;
   return {
     d: a.ini,
     dur,
@@ -168,6 +206,12 @@ function resume(a) {
     frio: a.frio,
     lt1: a.lt1[1] > 20 ? a.lt1[0] / a.lt1[1] : null,
     lt2: a.lt2[1] > 20 ? a.lt2[0] / a.lt2[1] : null,
+    a0: a.a0,
+    wq: wq[1] > 60 ? casas(wq[0] / wq[1], 1) : null,
+    wm: casas(a.wm, 0),
+    bt: bt[1] > 60 ? casas(bt[0] / bt[1], 2) : null,
+    lr: casas(lr, 0),
+    ld: lr == null ? null : casas(Math.sqrt(Math.max(0, ln[1] / ln[2] - lr * lr)), 1),
     avisos: a.avisos,
     uso: a.uso,
     ec: a.ec && Object.fromEntries(Object.entries(a.ec).map(([k, x]) => [k, +x.toFixed(4)])),
@@ -364,16 +408,18 @@ export function acertaLitros(m, l) {
   m.ul = (aj.lApp || 0) - l;
 }
 
-/* ---------- mistura ao longo das viagens ---------- */
-export function tendencia() {
-  const vs = ler('viagens', []).filter(v => v.lt1 != null);
-  if (vs.length < 4) return 'Ainda há poucas viagens para ver uma tendência.';
-  const m = a => a.reduce((s, v) => s + v.lt1, 0) / a.length,
-    dif = m(vs.slice(0, 3)) - m(vs.slice(3, 10)),
-    t = Math.abs(dif).toFixed(1).replace('.', ',');
-  return Math.abs(dif) < 3
-    ? 'A correção longa está estável entre as viagens.'
-    : dif > 0
-      ? `A correção longa do banco 1 subiu ${t} pontos nas últimas viagens: o motor está ficando mais pobre. Pode ser começo de ar falso.`
-      : `A correção longa do banco 1 caiu ${t} pontos nas últimas viagens: o motor está ficando mais rico.`;
+/* ---------- quando vence ---------- */
+/** Quilômetros por dia medidos pelo app nos últimos 45 dias, ou null com menos de uma semana de uso. */
+export function ritmo(agora = Date.now()) {
+  const L = ler('viagens', []).filter(v => agora - v.d < 45 * 864e5);
+  if (L.length < 4) return null;
+  const dias = (agora - Math.min(...L.map(v => v.d))) / 864e5;
+  return dias < 7 ? null : L.reduce((s, v) => s + v.dist, 0) / dias;
+}
+/** Dia em que a revisão deve vencer, no ritmo medido. null sem dados ou se já venceu. */
+export function vence(m, agora = Date.now()) {
+  if (m.f == null || m.f < 0) return null;
+  if (m.por === 'tempo') return agora + m.meses * MES;
+  const k = ritmo(agora);
+  return k > 0.5 ? agora + (m.falta / k) * 864e5 : null;
 }

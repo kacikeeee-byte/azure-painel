@@ -8,7 +8,11 @@ import { con } from '../nucleo/estado.js';
 
 export const acoes = {};
 /** Registra ações: acao({ apagar(el, dado) {…} }). */
-export const acao = o => Object.assign(acoes, o);
+export const acao = o => {
+  /* dois donos para o mesmo nome: o segundo calaria o primeiro sem ninguém perceber */
+  for (const k in o) if (acoes[k]) console.error('[azure] ação repetida: ' + k);
+  return Object.assign(acoes, o);
+};
 export function mudaAj(k, v) {
   const p = k.split('.'),
     u = p.pop();

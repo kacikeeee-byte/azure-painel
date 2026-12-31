@@ -2,6 +2,7 @@
 import { emite } from '../nucleo/eventos.js';
 const telas = {};
 export function tela(caminho, def) {
+  if (telas[caminho]) console.error('[azure] tela repetida: ' + caminho);
   telas[caminho] = def;
 }
 export const ABAS = [
